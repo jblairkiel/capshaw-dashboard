@@ -269,6 +269,8 @@ function directoryLines(viewer) {
       line:  displayLine(shown),
       code:  work.occupation_code,
       field: ref.fieldIdOf(work.occupation_code),
+      title: work.occupation_title,
+      student: work.student_level,
     };
   }
   const total = db.prepare('SELECT COUNT(*) AS n FROM directory').get().n;

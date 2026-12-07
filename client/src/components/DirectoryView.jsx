@@ -3,6 +3,8 @@ import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref } from '../lib/phone';
+import WorkSchoolEditor from './WorkSchoolEditor';
+import FindByWork from './FindByWork';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -74,7 +76,7 @@ function groupByFamily(members) {
 
 const PROFILE_API = '/api/profile';
 
-function MemberModal({ member, onSave, onPhotoSaved, onClose }) {
+function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
   const isNew = !member?.id;
   const FIELDS = [
     { key: 'name',    label: 'Name',         placeholder: 'First Last' },
@@ -169,6 +171,12 @@ function MemberModal({ member, onSave, onPhotoSaved, onClose }) {
 
           {person && (
             <div className="pt-4 border-t border-gray-100">
+              <WorkSchoolEditor person={person} onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />
+            </div>
+          )}
+
+          {person && (
+            <div className="pt-4 border-t border-gray-100">
               <WorshipPreferences person={person} onSave={saveWorship} />
             </div>
           )}
@@ -217,7 +225,7 @@ const CameraIcon = () => (
 
 // Without canEdit the card is for looking people up: names, photos, address,
 // tap-to-call numbers and email, with no edit, remove or photo buttons.
-function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto }) {
+function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, work = {}, onFindWork }) {
   const { familyName, address, city, state, zip, members } = family;
   const location = [address, city, state, zip].filter(Boolean).join(', ');
   // Everybody at an address shares the family photo, so any one of them shows it.
@@ -255,6 +263,17 @@ function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto }
             <PersonPhoto person={m} size={40} className={m.has_own_photo ? '' : 'opacity-90'} />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-800 leading-snug">{m.name}</p>
+              {work[m.id]?.line && (
+                // Tapping it finds others in the same line of work.
+                <button
+                  type="button"
+                  onClick={() => onFindWork?.(work[m.id])}
+                  className="text-xs text-gray-500 hover:text-church-navy hover:underline text-left leading-snug"
+                  title="Find others in this line of work"
+                >
+                  {work[m.id].line}
+                </button>
+              )}
               <div className="mt-0.5 space-y-0.5">
                 {m.cell  && <PhoneLink number={m.cell}  icon="📱" label={`${m.name}'s cell`} />}
                 {m.phone && <PhoneLink number={m.phone} icon="📞" label={`${m.name}'s home phone`} />}
@@ -301,6 +320,32 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
   const [error,      setError]      = useState('');
   const [syncing,    setSyncing]    = useState(false);
   const [syncMsg,    setSyncMsg]    = useState('');
+  // Work & School lines by person id (GET /api/work/directory), and the Find
+  // by work view's tab and query.
+  const [work,       setWork]       = useState({});
+  const [workCount,  setWorkCount]  = useState(null);
+  const [view,       setView]       = useState('families');
+  const [workQuery,  setWorkQuery]  = useState({});
+
+  const loadWork = useCallback(async () => {
+    try {
+      const res = await fetch('/api/work/directory', { credentials: 'include' });
+      const j   = await res.json();
+      if (j.success && j.lines) { setWork(j.lines); setWorkCount({ filled: j.filled, total: j.total }); }
+    } catch { /* the cards just show no work lines */ }
+  }, []);
+
+  useEffect(() => { loadWork(); }, [loadWork]);
+
+  // A tapped card line: the same occupation, or for a student their kind of
+  // school, or the words of a job typed with no match.
+  function findWork({ code, title, student }) {
+    if (code) setWorkQuery({ code });
+    else if (title) setWorkQuery({ q: title });
+    else if (student) setWorkQuery({ students: student });
+    else return;
+    setView('work');
+  }
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -326,13 +371,14 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         (m.city    || '').toLowerCase().includes(q) ||
         (m.phone   || '').includes(q) ||
         (m.cell    || '').includes(q) ||
-        (m.email   || '').toLowerCase().includes(q)
+        (m.email   || '').toLowerCase().includes(q) ||
+        (work[m.id]?.line || '').toLowerCase().includes(q)
       );
     }
     let grouped = groupByFamily(filtered.map(asPerson));
     if (letter) grouped = grouped.filter(f => f.familyName.toUpperCase().startsWith(letter));
     setFamilies(grouped);
-  }, [allMembers, search, letter]);
+  }, [allMembers, search, letter, work]);
 
   function handleSearch(val) { setSearch(val); setLetter(''); }
   function handleLetter(l)   { setLetter(prev => prev === l ? '' : l); setSearch(''); }
@@ -418,11 +464,33 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         <p className={`text-sm ${syncMsg.includes('failed') ? 'text-red-600' : 'text-emerald-600'}`}>{syncMsg}</p>
       )}
 
+      {/* Families, or Find by work */}
+      <div className="flex gap-1 border-b border-gray-200" role="tablist">
+        {[['families', 'Families'], ['work', 'Find by work']].map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={`px-3 py-2 text-sm -mb-px border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'work' ? (
+        <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
+      ) : (<>
+      {workCount && workCount.filled === 0 && (
+        <p className="text-xs text-gray-400">Nobody has added their work or school yet. Add yours on My Household, then try Find by work.</p>
+      )}
+
       {/* Search + Alphabet */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
         <input
           type="text"
-          placeholder="Search name, address, phone, or email…"
+          placeholder="Search name, address, phone, email or work…"
           value={search}
           onChange={e => handleSearch(e.target.value)}
           className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-church-navy w-full sm:w-72"
@@ -473,16 +541,20 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
               onEdit={setModal}
               onDelete={handleDelete}
               onFamilyPhoto={setFamilyPhoto}
+              work={work}
+              onFindWork={findWork}
             />
           ))}
         </div>
       )}
+      </>)}
 
       {canEdit && modal !== null && (
         <MemberModal
           member={modal === 'new' ? null : modal}
           onSave={handleSaved}
           onPhotoSaved={p => mergePeople([p])}
+          onWorkSaved={() => loadWork()}
           onClose={() => setModal(null)}
         />
       )}
