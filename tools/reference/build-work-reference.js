@@ -168,6 +168,18 @@ function buildRelated(rows, known) {
 
 const tidyTitle = t => t.replace(/\s+/g, ' ').replace(/\.$/, '').trim();
 
+// NCES writes the family names in capitals ("HEALTH PROFESSIONS AND RELATED
+// PROGRAMS"); the pickers show them as ordinary titles.
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
+function titleCase(text) {
+  if (text !== text.toUpperCase()) return text;
+  return text.toLowerCase().replace(/[a-z][a-z'-]*/g, (word, offset) => {
+    const before = text[offset - 1];
+    const startsPart = offset === 0 || before === '/' || before === '(' || before === '-';
+    return !startsPart && SMALL_WORDS.has(word) ? word : word[0].toUpperCase() + word.slice(1);
+  });
+}
+
 function buildPrograms(rows) {
   const families = [];
   const programs = [];
@@ -175,8 +187,8 @@ function buildPrograms(rows) {
     const code  = cipValue(pick(r, 'CIPCode'));
     const title = tidyTitle(cipValue(pick(r, 'CIPTitle')));
     const action = cipValue(pick(r, 'Action')).toLowerCase();
-    if (!title || action === 'deleted' || action.startsWith('moved')) continue;
-    if (/^\d{2}$/.test(code)) families.push([code, title]);
+    if (!title || action === 'deleted' || action.startsWith('moved') || /^reserved$/i.test(title)) continue;
+    if (/^\d{2}$/.test(code)) families.push([code, titleCase(title)]);
     else if (/^\d{2}\.\d{4}$/.test(code)) programs.push([code, title]);
   }
   return {
@@ -244,4 +256,4 @@ if (require.main === module) {
   main().catch(err => { console.error(err.message); process.exit(1); });
 }
 
-module.exports = { parseCsv, records, cipValue, buildOccupations, buildTitles, buildRelated, buildPrograms };
+module.exports = { titleCase, parseCsv, records, cipValue, buildOccupations, buildTitles, buildRelated, buildPrograms };
