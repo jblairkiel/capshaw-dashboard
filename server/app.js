@@ -23,6 +23,7 @@ const songRoutes                 = require('./routes/songTracker');
 const worshipRoutes              = require('./routes/worship');
 const howItWorksRoutes          = require('./routes/howItWorks');
 const profileRoutes              = require('./routes/profile');
+const workRoutes                 = require('./routes/work');
 const workflowRoutes             = require('./routes/workflows');
 const mailRoutes                 = require('./routes/mailGroups');
 const emailRoutes                = require('./routes/emails');
@@ -187,6 +188,7 @@ function createApp() {
   app.use('/api/how-it-works',    howItWorksRoutes);
   app.use('/api/admin',           adminRoutes);
   app.use('/api/profile',         profileRoutes);
+  app.use('/api/work',            workRoutes);
   app.use('/api/workflows',       workflowRoutes);
   app.use('/api/mail',            mailRoutes);
   app.use('/api/emails',          emailRoutes);

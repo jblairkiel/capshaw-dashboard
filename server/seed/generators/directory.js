@@ -4,14 +4,29 @@
 // leaves behind.
 const { household, person, MARK } = require('../people');
 
+// Work & School for some of them (lib/personWork.js), with real O*NET codes so
+// Find by work has something to find.
+const JOBS = [
+  ['Registered Nurse', '29-1141.00', 'Huntsville Hospital'],
+  ['Electrical Engineer', '17-2071.00', 'Redstone Arsenal'],
+  ['Elementary School Teacher', '25-2021.00', 'Madison City Schools'],
+  ['Electrician', '47-2111.00', ''],
+  ['Accountant', '13-2011.00', ''],
+  ['Software Developer', '15-1252.00', ''],
+  ['Pharmacist', '29-1051.00', ''],
+  ['Truck Driver', '53-3032.00', ''],
+  ['Farmer', '11-9013.00', ''],
+];
+const MAJORS = [['Nursing', '51.3801'], ['Mechanical Engineering', '14.1901'], ['Bible/Biblical Studies', '39.0201']];
+
 module.exports = {
   id:    'directory',
   label: 'Member Directory',
   area:  'directory',
   page:  'Church Directory',
   order: 10,
-  describe: 'Households with addresses, phone numbers and email, plus their anniversaries.',
-  tables: ['directory', 'anniversaries'],
+  describe: 'Households with addresses, phone numbers and email, their anniversaries, and work and school for most of them.',
+  tables: ['directory', 'anniversaries', 'person_work'],
 
   generate({ insert, random, scale, helpers }) {
     const households = 4 * scale;
@@ -26,7 +41,7 @@ module.exports = {
       for (let m = 0; m < size; m++) {
         const who = person(random, home);
         names.push(who.name);
-        insert('directory', {
+        const id = insert('directory', {
           name:    who.name,
           address: who.address, city: who.city, state: who.state, zip: who.zip,
           phone:   who.phone,
@@ -38,6 +53,23 @@ module.exports = {
           membership: 'member',
           notes:   MARK,
         }, who.name);
+
+        // The first two in a household are adults; anyone after is a child.
+        if (m >= 2) {
+          insert('person_work', { directory_id: id, student_level: 'k12', grade: String(random.int(1, 12)) }, who.name);
+        } else if (random.chance(0.75)) {
+          const [title, code, employer] = random.pick(JOBS);
+          const status = random.next();
+          insert('person_work', {
+            directory_id: id, occupation_title: title, occupation_code: code,
+            employer: status < 0.7 ? employer : '',
+            retired: status >= 0.7 && status < 0.85 ? 1 : 0,
+            stay_at_home: status >= 0.85 ? 1 : 0,
+          }, who.name);
+        } else if (random.chance(0.3)) {
+          const [title, code] = random.pick(MAJORS);
+          insert('person_work', { directory_id: id, student_level: 'college', major_title: title, major_code: code }, who.name);
+        }
       }
 
       // A couple gets an anniversary; everybody gets a birthday.
