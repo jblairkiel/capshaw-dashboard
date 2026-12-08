@@ -159,6 +159,57 @@ describe('FindByWork', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/work/find?q=nurse&status=student&retired=0', expect.anything()));
   });
 
+  test('Clear filters shows once something narrows the list, and puts all of it back', async () => {
+    const fetchMock = mockFind();
+    const onQuery = vi.fn();
+    const { rerender } = render(<FindByWork query={{}} onQuery={onQuery} />);
+    await screen.findByText(/3 of 40/);
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+
+    rerender(<FindByWork query={{ q: 'nurse' }} onQuery={onQuery} />);
+    await screen.findByText('Ray Harris');
+    fireEvent.click(screen.getByRole('button', { name: 'Students' }));
+    fireEvent.click(screen.getByLabelText('Include retired'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/work/find?q=nurse&status=student&retired=0', expect.anything()));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(onQuery).toHaveBeenLastCalledWith({});
+    expect(screen.getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Include retired')).toBeChecked();
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+  });
+
+  test('a status chip alone is a filter too', async () => {
+    mockFind();
+    render(<FindByWork query={{}} onQuery={() => {}} />);
+    await screen.findByText(/3 of 40/);
+    fireEvent.click(screen.getByRole('button', { name: 'Retired' }));
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+  });
+
+  test('the results have a way back to the list of fields', async () => {
+    mockFind();
+    const onQuery = vi.fn();
+    render(<FindByWork query={{ field: '29', label: 'Healthcare' }} onQuery={onQuery} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Back to the list of fields/ }));
+    expect(onQuery).toHaveBeenCalledWith({});
+  });
+
+  test('only the directory keeper gets the download, and it follows the filters', async () => {
+    mockFind();
+    const { rerender } = render(<FindByWork query={{}} onQuery={() => {}} />);
+    await screen.findByText(/3 of 40/);
+    expect(screen.queryByRole('link', { name: /Download/ })).not.toBeInTheDocument();
+
+    rerender(<FindByWork query={{}} onQuery={() => {}} canKeep />);
+    expect(screen.getByRole('link', { name: /Download members by field/ })).toHaveAttribute('href', '/api/work/export');
+
+    rerender(<FindByWork query={{ field: '29', label: 'Healthcare' }} onQuery={() => {}} canKeep />);
+    await screen.findByText('Ray Harris');
+    fireEvent.click(screen.getByLabelText('Include retired'));
+    expect(screen.getByRole('link', { name: /Download this list/ })).toHaveAttribute('href', '/api/work/export?field=29&retired=0');
+  });
+
   test('only the directory keeper gets the typed-titles tools', async () => {
     mockFind();
     const { rerender } = render(<FindByWork query={{}} onQuery={() => {}} />);

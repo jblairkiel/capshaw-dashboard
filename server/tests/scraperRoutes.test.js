@@ -248,6 +248,43 @@ describe('POST /api/members/update', () => {
     expect(backup.directory[0].name).toBe('Ray Harris');
   });
 
+  test('keeps a birthday year typed on the portal, and takes one the site gives', async () => {
+    const anniversaries = table([
+      ['March'],
+      ['3/14', 'Ray &amp; Jo Harris'],
+      ['3/20', 'Sam Harris'],
+      ['3/22/1980', 'Lee Grant'],
+    ]);
+    serveSite({ '/members/anniversaries-members-non-members': page(anniversaries) });
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    db.prepare("UPDATE anniversaries SET year = 1985 WHERE names = 'Ray & Jo Harris'").run();
+
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    const rows = Object.fromEntries(db.prepare('SELECT names, date, year FROM anniversaries').all().map(r => [r.names, r]));
+    expect(rows['Ray & Jo Harris'].year).toBe(1985);
+    expect(rows['Sam Harris'].year).toBeNull();
+    expect(rows['Lee Grant']).toMatchObject({ date: '3/22', year: 1980 });
+
+    const { body } = await request(buildApp(MEMBER)).get('/api/members/data');
+    expect(body.data.anniversaries.find(a => a.names === 'Ray & Jo Harris')).toMatchObject({ monthNum: 3, day: 14, year: 1985 });
+  });
+
+  test('a hidden year stays hidden through a refresh, and only keepers get it', async () => {
+    const anniversaries = table([['March'], ['3/20', 'Sam Harris']]);
+    serveSite({ '/members/anniversaries-members-non-members': page(anniversaries) });
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    db.prepare("UPDATE anniversaries SET year = 1990, hide_year = 1 WHERE names = 'Sam Harris'").run();
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    expect(db.prepare("SELECT year, hide_year FROM anniversaries WHERE names = 'Sam Harris'").get())
+      .toEqual({ year: 1990, hide_year: 1 });
+
+    const sam = async user => (await request(buildApp(user)).get('/api/members/data')).body.data.anniversaries[0];
+    expect(await sam(MEMBER)).toMatchObject({ names: 'Sam Harris', year: null });
+    expect(await sam(MEMBER)).not.toHaveProperty('hideYear');
+    expect(await sam(ADMIN)).toMatchObject({ year: 1990, hideYear: true });
+    expect(await sam({ id: 4, role: 'approved', areas: ['directory'] })).toMatchObject({ year: 1990 });
+  });
+
   test('fails outright when the site bounces the scraper to the login page', async () => {
     serveSite({ '/members/attendance': page('', { url: 'https://capshawchurch.org/members/login' }) });
 

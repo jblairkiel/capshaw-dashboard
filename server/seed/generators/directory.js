@@ -82,6 +82,9 @@ module.exports = {
           names: `${names[0]} & ${names[1]}`,
           month_num: monthNum,
           day,
+          // Worked out from the date rather than drawn, so the rest of the
+          // sample data comes out the same as before the year was added.
+          year: 1972 + ((monthNum * 7 + day * 3) % 46),
         }, `${names[0]} & ${names[1]}`);
       }
     }

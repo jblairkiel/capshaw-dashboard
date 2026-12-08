@@ -273,8 +273,8 @@ const SECTIONS = [
     blocks: [
       { p: 'Each person in the directory can add what they do. On **My Church → My Household & Preferences**, open **Work & School** on anybody in your household and start typing a job in your own words ("RN", "lineman", "preacher"): pick the suggestion that fits, or keep what you typed. Tick **Retired** or **Stay at home** (one or the other) and the job becomes a prior occupation, shown as "(Retired) Electrical Engineer". An employer and one second occupation are optional.' },
       { p: 'For a student, tick **Currently a student** and choose K-12, College, Graduate school or Trade school. K-12 asks for a grade; the others ask for a major or concentration, picked the same way. A school name is optional. A child\'s school is only shown to other families when a parent turns on **Show the school name**.' },
-      { p: 'What you save shows as one grey line under the name on the **Member Directory**, for every approved member to see; there is no switch to hide it. **Find by work** on the same page finds people by job, field, major or workplace: first the same work, then the same line of work, then related fields. Tap a field to see everybody in it, or **Students** to see them by grade and major.' },
-      { p: 'Whoever looks after the directory can fill this in for anybody, and under **Find by work → Typed titles** can match a job somebody typed to the list, or teach the list a word the congregation uses.' },
+      { p: 'What you save shows as one grey line under the name on the **Member Directory**, for every approved member to see; there is no switch to hide it. **Find by work** on the same page finds people by job, field, major or workplace: first the same work, then the same line of work, then related fields. Tap a field to see everybody in it, or **Students** to see them by grade and major. **Clear filters** puts the search, the chips and the retired tick back, and **Back to the list of fields** returns to the fields.' },
+      { p: 'Whoever looks after the directory can fill this in for anybody, and under **Find by work → Typed titles** can match a job somebody typed to the list, or teach the list a word the congregation uses. They also get **Download members by field**, an Excel file of everybody by field with a sheet of students; with a field or search picked, it downloads just that list.' },
       { note: 'The job titles and related jobs come from the O*NET 31.0 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 licence (creativecommons.org/licenses/by/4.0) and modified for the portal: trimmed to titles, codes and related jobs, with a few local words added. USDOL/ETA has not approved, endorsed or tested these modifications. College majors come from the Classification of Instructional Programs (CIP 2020) by the National Center for Education Statistics.' },
     ],
   },
@@ -284,7 +284,7 @@ const SECTIONS = [
       { table: { head: ['Page', 'What it is'], rows: [
         ['Grow → Member Match', 'A game for learning names and faces from the directory photos'],
         ['Grow → Bible Class', 'Class questions, lesson planning, the Bible Quiz, Bible Jeopardy and Memory Verses'],
-        ['Our Church Family → Birthdays & Anniversaries', 'Whose are coming up, from the church website'],
+        ['Our Church Family → Birthdays & Anniversaries', 'Whose are coming up, from the church website, with the year and the age or years married where the year is known. Whoever looks after the directory can add a year, and tick Hide from members to keep it to admins and directory keepers.'],
         ['Our Church Family → Elders & Deacons', 'Who they are and what each looks after'],
         ['Worship → Livestreams', 'The church\'s YouTube channel, newest first'],
       ] } },

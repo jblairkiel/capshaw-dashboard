@@ -13,6 +13,12 @@ const db = require('../db');
 const { tableDef, describeRow } = require('./recordTables');
 const actionLog = require('./actionLog');
 
+// A table may check and tidy what a caller sent before it is written (see
+// `clean` in lib/recordTables.js). Returns { body } or { error }.
+function cleanBody(def, body) {
+  return typeof def.clean === 'function' ? def.clean(body) : { body };
+}
+
 function getRow(def, id) {
   return db.prepare(`SELECT ${def.columns.join(', ')} FROM "${def.name}" WHERE id = ?`).get(id);
 }
@@ -59,6 +65,10 @@ function create(table, body, actor, area) {
   const def = tableDef(table);
   if (!def) return { error: 'Unknown table', status: 404 };
 
+  const cleaned = cleanBody(def, body);
+  if (cleaned.error) return { error: cleaned.error, status: 400 };
+  body = cleaned.body;
+
   const fields = def.writable.filter(f => body[f] !== undefined);
   if (!fields.length) return { error: 'No valid fields', status: 400 };
 
@@ -84,6 +94,10 @@ function update(table, id, body, actor, area) {
 
   const before = getRow(def, id);
   if (!before) return { error: 'Not found', status: 404 };
+
+  const cleaned = cleanBody(def, body);
+  if (cleaned.error) return { error: cleaned.error, status: 400 };
+  body = cleaned.body;
 
   const fields = def.writable.filter(f => body[f] !== undefined);
   if (!fields.length) return { error: 'No valid fields', status: 400 };

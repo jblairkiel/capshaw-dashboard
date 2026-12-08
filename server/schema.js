@@ -848,6 +848,14 @@ function initSchema(db) {
   // until then — which is what the Record Keeping report looks for — and 0 is
   // a real answer.
   addColumn('group_events', 'head_count', 'INTEGER');
+  // The year of a birthday or wedding, when it is known: the church website's
+  // list gives the month and day, so the year is either read from the site
+  // when it shows one or typed in by whoever looks after the directory. NULL
+  // means not known; the page then shows the month and day alone.
+  addColumn('anniversaries', 'year', 'INTEGER');
+  // 1 keeps the year to admins and whoever looks after the directory: members
+  // see the month and day only (lib/recordTables.js forReader).
+  addColumn('anniversaries', 'hide_year', 'INTEGER NOT NULL DEFAULT 0');
 
   // Which directory person this login belongs to. Set automatically when the
   // sign-in email matches a directory entry, or assigned by an admin.

@@ -79,11 +79,27 @@ const TABLES = {
   anniversaries: {
     area:     'directory',
     entity:   'birthday or anniversary',
-    columns:  ['id', 'month', 'date', 'names', 'month_num', 'day'],
-    writable: ['month', 'date', 'names', 'month_num', 'day'],
+    columns:  ['id', 'month', 'date', 'names', 'month_num', 'day', 'year', 'hide_year'],
+    writable: ['month', 'date', 'names', 'month_num', 'day', 'year', 'hide_year'],
     search:   'names',
     order:    'month_num ASC, day ASC',
-    describe: r => `${r.names || 'somebody'} on ${r.date || 'an unset date'}`,
+    describe: r => `${r.names || 'somebody'} on ${r.date || 'an unset date'}${r.year ? `, ${r.year}` : ''}`,
+    // The year is a four-digit year no later than this one, or blank for not
+    // known (stored as NULL). hide_year is a yes or no.
+    clean: body => {
+      let out = body;
+      if (out.hide_year !== undefined) out = { ...out, hide_year: out.hide_year === true || out.hide_year === 1 || out.hide_year === '1' ? 1 : 0 };
+      if (out.year === undefined) return { body: out };
+      if (out.year === null || out.year === '') return { body: { ...out, year: null } };
+      const year = Number(out.year);
+      if (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear()) {
+        return { error: `The year should be four digits, from 1900 to ${new Date().getFullYear()}` };
+      }
+      return { body: { ...out, year } };
+    },
+    // What somebody who cannot write the table sees of a row: a hidden year
+    // is left out.
+    forReader: r => (r.hide_year ? { ...r, year: null } : r),
   },
   elders: {
     area:     'leadership',
