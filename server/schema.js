@@ -853,6 +853,9 @@ function initSchema(db) {
   // when it shows one or typed in by whoever looks after the directory. NULL
   // means not known; the page then shows the month and day alone.
   addColumn('anniversaries', 'year', 'INTEGER');
+  // 1 keeps the year to admins and whoever looks after the directory: members
+  // see the month and day only (lib/recordTables.js forReader).
+  addColumn('anniversaries', 'hide_year', 'INTEGER NOT NULL DEFAULT 0');
 
   // Which directory person this login belongs to. Set automatically when the
   // sign-in email matches a directory entry, or assigned by an admin.

@@ -175,6 +175,17 @@ describe('/api/records/anniversaries — the year', () => {
   test('only whoever looks after the directory may set it', async () => {
     expect((await setYear(ROW(), '1962', MEMBER)).status).toBe(403);
   });
+
+  test('a hidden year is left out for members, and kept for admins', async () => {
+    const id = ROW();
+    const set = await request(buildApp(ADMIN)).patch(`/api/records/anniversaries/${id}`).send({ year: '1962', hide_year: true });
+    expect(set.body.row).toMatchObject({ year: 1962, hide_year: 1 });
+
+    const member = await request(buildApp(MEMBER)).get('/api/records/anniversaries');
+    expect(member.body.rows.find(r => r.id === id).year).toBeNull();
+    const admin = await request(buildApp(ADMIN)).get('/api/records/anniversaries');
+    expect(admin.body.rows.find(r => r.id === id).year).toBe(1962);
+  });
 });
 
 // ─── Contributions ──────────────────────────────────────────────────────────────

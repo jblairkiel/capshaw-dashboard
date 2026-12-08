@@ -70,9 +70,11 @@ router.get('/:table', (req, res) => {
   // Columns kept for whoever looks after the table (the directory's notes)
   // are left off for everybody else.
   const hidden = writable ? [] : (def?.keeperOnly || []);
-  const rows = hidden.length
-    ? result.rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key))))
-    : result.rows;
+  // And a table may hide part of a row from them (a birthday's hidden year).
+  const reader = !writable && typeof def?.forReader === 'function' ? def.forReader : null;
+  const rows = result.rows
+    .map(row => (reader ? reader(row) : row))
+    .map(row => (hidden.length ? Object.fromEntries(Object.entries(row).filter(([key]) => !hidden.includes(key))) : row));
   res.json({ success: true, ...result, rows, canWrite: writable });
 });
 

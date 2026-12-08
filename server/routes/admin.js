@@ -56,9 +56,10 @@ router.post('/import-cache', (req, res) => {
       }
 
       db.prepare('DELETE FROM anniversaries').run();
-      const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day, year) VALUES (?, ?, ?, ?, ?, ?)');
+      const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day, year, hide_year) VALUES (?, ?, ?, ?, ?, ?, ?)');
       for (const r of (d.anniversaries || [])) {
-        insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0, Number.isInteger(r.year) ? r.year : null);
+        insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0,
+          Number.isInteger(r.year) ? r.year : null, r.hideYear === true ? 1 : 0);
       }
 
       db.prepare('DELETE FROM deacon_duties').run();

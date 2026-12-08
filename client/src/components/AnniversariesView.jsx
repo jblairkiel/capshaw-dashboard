@@ -14,12 +14,14 @@ function nextOccurrence(monthNum, day) {
   return { days: Math.round((next - today) / 86400000), year: next.getFullYear() };
 }
 
-// Whoever looks after the directory may set or correct the year. The site
-// gives only the month and day, so the portal keeps the year through each
-// refresh (server/routes/scraper.js).
+// Whoever looks after the directory may set or correct the year, and hide it
+// from members (admins and directory keepers still see it). The site gives
+// only the month and day, so the portal keeps both through each refresh
+// (server/routes/scraper.js).
 function YearEditor({ row, onSaved }) {
   const [open, setOpen]   = useState(false);
   const [value, setValue] = useState(row.year ? String(row.year) : '');
+  const [hide, setHide]   = useState(!!row.hideYear);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,11 +32,11 @@ function YearEditor({ row, onSaved }) {
       const res  = await fetch(`/api/records/anniversaries/${row.id}`, {
         method: 'PATCH', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ year: value.trim() }),
+        body: JSON.stringify({ year: value.trim(), hide_year: hide }),
       });
       const json = await res.json().catch(() => ({}));
       if (!json.success) throw new Error(json.error || 'Could not save the year');
-      onSaved(json.row.year ?? null);
+      onSaved({ year: json.row.year ?? null, hideYear: json.row.hide_year === 1 });
       setOpen(false);
     } catch (err) {
       setError(err.message);
@@ -45,7 +47,7 @@ function YearEditor({ row, onSaved }) {
 
   if (!open) {
     return (
-      <button type="button" onClick={() => { setValue(row.year ? String(row.year) : ''); setOpen(true); }}
+      <button type="button" onClick={() => { setValue(row.year ? String(row.year) : ''); setHide(!!row.hideYear); setOpen(true); }}
         className="text-xs text-church-navy hover:underline whitespace-nowrap"
         aria-label={`${row.year ? 'Change' : 'Add'} the year for ${row.names}`}>
         {row.year ? 'Change year' : 'Add year'}
@@ -57,6 +59,10 @@ function YearEditor({ row, onSaved }) {
       <input type="text" inputMode="numeric" maxLength={4} value={value} onChange={e => setValue(e.target.value)}
         aria-label={`Year for ${row.names}`} placeholder="Year" autoFocus
         className="w-16 border border-gray-300 rounded px-2 py-0.5 text-xs" />
+      <label className="inline-flex items-center gap-1 text-xs text-gray-600">
+        <input type="checkbox" checked={hide} onChange={e => setHide(e.target.checked)} />
+        Hide from members
+      </label>
       <button type="submit" disabled={saving} className="text-xs font-medium text-church-navy hover:underline">Save</button>
       <button type="button" onClick={() => setOpen(false)} className="text-xs text-gray-400 hover:underline">Cancel</button>
       {error && <span className="w-full text-right text-xs text-red-600">{error}</span>}
@@ -67,8 +73,8 @@ function YearEditor({ row, onSaved }) {
 export default function AnniversariesView({ data, canEdit = false }) {
   const [monthFilter, setMonthFilter] = useState('All');
   const [search, setSearch] = useState('');
-  // Years saved on this page, by row id, until the next load brings them back
-  // from the server.
+  // Years saved on this page ({ year, hideYear }, by row id), until the next
+  // load brings them back from the server.
   const [savedYears, setSavedYears] = useState({});
 
   if (!data) {
@@ -84,9 +90,11 @@ export default function AnniversariesView({ data, canEdit = false }) {
   const nextMonth = MONTHS[(now.getMonth() + 1) % 12];
 
   const withDays = data.map(a => {
-    const year = a.id !== undefined && a.id in savedYears ? savedYears[a.id] : (a.year ?? null);
+    const saved = a.id !== undefined ? savedYears[a.id] : undefined;
+    const year = saved ? saved.year : (a.year ?? null);
+    const hideYear = saved ? saved.hideYear : !!a.hideYear;
     const next = nextOccurrence(a.monthNum, a.day);
-    return { ...a, year, daysUntil: next.days, nextYear: next.year };
+    return { ...a, year, hideYear, daysUntil: next.days, nextYear: next.year };
   });
 
   const upcoming = withDays
@@ -209,10 +217,11 @@ export default function AnniversariesView({ data, canEdit = false }) {
                     <td className="px-4 py-2">
                       {a.names}
                       {milestone(a, a.nextYear) && <span className="ml-2 text-xs text-gray-500">{milestone(a, a.nextYear)}</span>}
+                      {a.hideYear && a.year && <span className="ml-2 text-xs text-amber-700">year hidden from members</span>}
                     </td>
                     {canEdit && a.id !== undefined && (
                       <td className="px-4 py-2 text-right">
-                        <YearEditor row={a} onSaved={year => setSavedYears(prev => ({ ...prev, [a.id]: year }))} />
+                        <YearEditor row={a} onSaved={saved => setSavedYears(prev => ({ ...prev, [a.id]: saved }))} />
                       </td>
                     )}
                   </tr>

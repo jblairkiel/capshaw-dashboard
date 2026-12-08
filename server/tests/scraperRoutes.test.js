@@ -269,6 +269,22 @@ describe('POST /api/members/update', () => {
     expect(body.data.anniversaries.find(a => a.names === 'Ray & Jo Harris')).toMatchObject({ monthNum: 3, day: 14, year: 1985 });
   });
 
+  test('a hidden year stays hidden through a refresh, and only keepers get it', async () => {
+    const anniversaries = table([['March'], ['3/20', 'Sam Harris']]);
+    serveSite({ '/members/anniversaries-members-non-members': page(anniversaries) });
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    db.prepare("UPDATE anniversaries SET year = 1990, hide_year = 1 WHERE names = 'Sam Harris'").run();
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    expect(db.prepare("SELECT year, hide_year FROM anniversaries WHERE names = 'Sam Harris'").get())
+      .toEqual({ year: 1990, hide_year: 1 });
+
+    const sam = async user => (await request(buildApp(user)).get('/api/members/data')).body.data.anniversaries[0];
+    expect(await sam(MEMBER)).toMatchObject({ names: 'Sam Harris', year: null });
+    expect(await sam(MEMBER)).not.toHaveProperty('hideYear');
+    expect(await sam(ADMIN)).toMatchObject({ year: 1990, hideYear: true });
+    expect(await sam({ id: 4, role: 'approved', areas: ['directory'] })).toMatchObject({ year: 1990 });
+  });
+
   test('fails outright when the site bounces the scraper to the login page', async () => {
     serveSite({ '/members/attendance': page('', { url: 'https://capshawchurch.org/members/login' }) });
 

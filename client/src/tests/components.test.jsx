@@ -274,7 +274,22 @@ describe('AnniversariesView', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(screen.getAllByText('3/22/2015').length).toBeGreaterThan(0));
       expect(fetchMock).toHaveBeenCalledWith('/api/records/anniversaries/3', expect.objectContaining({
-        method: 'PATCH', body: JSON.stringify({ year: '2015' }),
+        method: 'PATCH', body: JSON.stringify({ year: '2015', hide_year: false }),
+      }));
+    });
+
+    test('and hide it from members', async () => {
+      const fetchMock = vi.fn(() => Promise.resolve({
+        json: () => Promise.resolve({ success: true, row: { ...MARCH[0], hide_year: 1 } }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      render(<AnniversariesView data={MARCH} canEdit />);
+      fireEvent.click(screen.getByRole('button', { name: 'Change the year for Ray Harris' }));
+      fireEvent.click(screen.getByLabelText('Hide from members'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('year hidden from members')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith('/api/records/anniversaries/1', expect.objectContaining({
+        body: JSON.stringify({ year: '1962', hide_year: true }),
       }));
     });
 

@@ -284,7 +284,7 @@ const SECTIONS = [
       { table: { head: ['Page', 'What it is'], rows: [
         ['Grow → Member Match', 'A game for learning names and faces from the directory photos'],
         ['Grow → Bible Class', 'Class questions, lesson planning, the Bible Quiz, Bible Jeopardy and Memory Verses'],
-        ['Our Church Family → Birthdays & Anniversaries', 'Whose are coming up, from the church website, with the year and the age or years married where the year is known. Whoever looks after the directory can add a year.'],
+        ['Our Church Family → Birthdays & Anniversaries', 'Whose are coming up, from the church website, with the year and the age or years married where the year is known. Whoever looks after the directory can add a year, and tick Hide from members to keep it to admins and directory keepers.'],
         ['Our Church Family → Elders & Deacons', 'Who they are and what each looks after'],
         ['Worship → Livestreams', 'The church\'s YouTube channel, newest first'],
       ] } },
