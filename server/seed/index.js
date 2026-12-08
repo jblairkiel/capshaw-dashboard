@@ -83,6 +83,7 @@ const NOT_FILLED = {
   bible_quiz_flags: 'A member saying a quiz question looks wrong. Made-up flags would put work in the Bible Quiz Keeper\'s queue about questions nobody questioned, under real members\' names.',
   bible_quiz_accepts: 'Answers the Bible Quiz Keeper decided should count. A made-up one would change how real games are marked.',
   bible_quiz_retired: 'Questions the Bible Quiz Keeper took out of play. A made-up one would quietly remove a good question from every game.',
+  work_local_terms: 'Job words the directory keeper taught the picker. A made-up one would change what real members are offered when they fill in their work.',
   seed_batches: 'The record of what sample data made.',
   seed_records: 'The record of what sample data made.',
 };

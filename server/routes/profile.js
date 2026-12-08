@@ -8,6 +8,7 @@ const photoStore = require('../lib/photoStore');
 const directoryVcard = require('../lib/directoryVcard');
 const worship = require('../lib/worship');
 const displayPrefs = require('../lib/displayPrefs');
+const personWork = require('../lib/personWork');
 const {
   sameHousehold, photoOf,
   WORSHIP_ROLES, PREFERENCE_LEVELS,
@@ -51,6 +52,9 @@ function personPayload(person) {
     own_photo_version:    photoVersion(own_photo),
     family_photo_version: photoVersion(photo),
     worship: { preferences: worship.preferencesOf(person.id), notes: worship.notesOf(person.id) },
+    // Only people who may edit this person get here (canEdit), so the whole
+    // record, the K-12 school name included, is theirs to see.
+    work: personWork.get(person.id),
   };
 }
 
@@ -399,6 +403,34 @@ router.put('/person/:id/worship', requireApproved, (req, res) => {
     details:  { preferences },
   });
   res.json({ success: true, person: personPayload(getPerson(person.id)) });
+});
+
+// ─── PUT /api/profile/person/:id/work — Work & School ────────────────────────
+// The whole section at once (lib/personWork.js): sending it empty clears it.
+
+router.put('/person/:id/work', requireApproved, (req, res) => {
+  const person = getPerson(req.params.id);
+  if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+  if (!canEdit(req.user, person)) {
+    return res.status(403).json({ success: false, error: 'You can only edit your own household' });
+  }
+
+  const { work, error } = personWork.normalize(req.body);
+  if (error) return res.status(400).json({ success: false, error });
+
+  const before = personWork.get(person.id);
+  const after  = personWork.save(person.id, work, req.user.id);
+  const line   = personWork.displayLine(after);
+  actionLog.record(req.user, {
+    area:     holdsArea(req.user, 'directory') ? 'directory' : 'my-household',
+    action:   'update',
+    entity:   'work and school',
+    entityId: person.id,
+    summary:  line ? `Updated ${person.name}'s work and school: ${line}` : `Cleared ${person.name}'s work and school`,
+    before,
+    after,
+  });
+  res.json({ success: true, person: personPayload(getPerson(person.id)), line });
 });
 
 module.exports = router;

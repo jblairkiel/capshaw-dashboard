@@ -1752,6 +1752,47 @@ function initSchema(db) {
     CREATE INDEX IF NOT EXISTS idx_memory_scores_class ON memory_scores(class_id, scored_on);
   `);
 
+  // ── Work & School ───────────────────────────────────────────────────────────
+  // What a person does, or where they are in school (lib/personWork.js). None
+  // of it comes from capshawchurch.org, so a re-scrape never touches it, and a
+  // row with any of it is kept by the sync (lib/directorySync.js). Codes point
+  // into the reference lists (lib/workReference.js): an O*NET-SOC code for an
+  // occupation, a CIP 2020 code for a major; a title typed freely has no code.
+  // Retired and Stay at home are never both set.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS person_work (
+      directory_id     INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      occupation_title TEXT    NOT NULL DEFAULT '',
+      occupation_code  TEXT    NOT NULL DEFAULT '',
+      employer         TEXT    NOT NULL DEFAULT '',
+      second_title     TEXT    NOT NULL DEFAULT '',
+      second_code      TEXT    NOT NULL DEFAULT '',
+      retired          INTEGER NOT NULL DEFAULT 0,
+      stay_at_home     INTEGER NOT NULL DEFAULT 0,
+      student_level    TEXT    NOT NULL DEFAULT '',
+      grade            TEXT    NOT NULL DEFAULT '',
+      major_title      TEXT    NOT NULL DEFAULT '',
+      major_code       TEXT    NOT NULL DEFAULT '',
+      school           TEXT    NOT NULL DEFAULT '',
+      show_school      INTEGER NOT NULL DEFAULT 0,
+      updated_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_by       INTEGER,  -- users.id; a plain number, like action_log.user_id
+      CHECK (NOT (retired = 1 AND stay_at_home = 1))
+    );
+    CREATE INDEX IF NOT EXISTS idx_person_work_code ON person_work(occupation_code);
+
+    -- Words this congregation uses for a job that the O*NET list does not
+    -- know ("pulpit minister"), added by whoever looks after the directory.
+    CREATE TABLE IF NOT EXISTS work_local_terms (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      term       TEXT    NOT NULL,
+      code       TEXT    NOT NULL,
+      added_by   INTEGER,
+      added_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (term COLLATE NOCASE, code)
+    );
+  `);
+
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');
   const hasSet = db.prepare('SELECT 1 FROM memory_sets WHERE slug = ?');

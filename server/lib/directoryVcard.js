@@ -18,6 +18,7 @@ const fs = require('fs');
 const db = require('../db');
 const photoStore = require('./photoStore');
 const { photoOf } = require('./people');
+const personWork = require('./personWork');
 
 const ORG = 'Capshaw Church of Christ';
 // A family thumbnail is far below this; a full-size camera photo is not worth
@@ -92,6 +93,9 @@ function card(person, { photos = true, cache = new Map() } = {}) {
   if (person.cell)  lines.push(`TEL;TYPE=CELL,VOICE:${esc(person.cell)}`);
   if (person.phone && person.phone !== person.cell) lines.push(`TEL;TYPE=HOME,VOICE:${esc(person.phone)}`);
   if (person.email) lines.push(`EMAIL;TYPE=INTERNET,HOME:${esc(person.email)}`);
+  // Their Work & School line ("Registered Nurse · Huntsville Hospital"), as any
+  // member sees it on the directory card: a child's hidden school stays out.
+  if (person.work_line) lines.push(`TITLE:${esc(person.work_line)}`);
   if (person.address || person.city || person.state || person.zip) {
     lines.push(`ADR;TYPE=HOME:;;${esc(person.address)};${esc(person.city)};${esc(person.state)};${esc(person.zip)};`);
   }
@@ -108,8 +112,9 @@ function directoryVcf({ photos = true } = {}) {
     SELECT id, name, address, city, state, zip, phone, cell, email, photo, own_photo
       FROM directory WHERE trim(name) <> '' ORDER BY name COLLATE NOCASE
   `).all();
+  const { lines: work } = personWork.directoryLines(null);
   const cache = new Map();
-  const cards = people.map(p => card(p, { photos, cache }));
+  const cards = people.map(p => card({ ...p, work_line: work[p.id]?.line || '' }, { photos, cache }));
   const withPhotos = cards.filter(c => c.includes('\r\nPHOTO;')).length;
   return { vcf: cards.length ? `${cards.join('\r\n')}\r\n` : '', count: people.length, withPhotos };
 }
