@@ -1,18 +1,75 @@
 import { useState } from 'react';
+import { dateWithYear, milestone } from '../lib/anniversaries';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
-function daysUntil(monthNum, day) {
+// The next time this month and day comes round: how many days off, and in
+// which year (so a birthday can say how old somebody turns).
+// Counted from the start of today, so the day itself is 0 ("Today!").
+function nextOccurrence(monthNum, day) {
   const now   = new Date();
-  const thisYear = now.getFullYear();
-  let next = new Date(thisYear, monthNum - 1, day);
-  if (next < now) next = new Date(thisYear + 1, monthNum - 1, day);
-  return Math.ceil((next - now) / 86400000);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(today.getFullYear(), monthNum - 1, day);
+  if (next < today) next = new Date(today.getFullYear() + 1, monthNum - 1, day);
+  return { days: Math.round((next - today) / 86400000), year: next.getFullYear() };
 }
 
-export default function AnniversariesView({ data }) {
+// Whoever looks after the directory may set or correct the year. The site
+// gives only the month and day, so the portal keeps the year through each
+// refresh (server/routes/scraper.js).
+function YearEditor({ row, onSaved }) {
+  const [open, setOpen]   = useState(false);
+  const [value, setValue] = useState(row.year ? String(row.year) : '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(e) {
+    e.preventDefault();
+    setSaving(true); setError('');
+    try {
+      const res  = await fetch(`/api/records/anniversaries/${row.id}`, {
+        method: 'PATCH', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year: value.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!json.success) throw new Error(json.error || 'Could not save the year');
+      onSaved(json.row.year ?? null);
+      setOpen(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => { setValue(row.year ? String(row.year) : ''); setOpen(true); }}
+        className="text-xs text-church-navy hover:underline whitespace-nowrap"
+        aria-label={`${row.year ? 'Change' : 'Add'} the year for ${row.names}`}>
+        {row.year ? 'Change year' : 'Add year'}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className="flex flex-wrap items-center justify-end gap-1.5">
+      <input type="text" inputMode="numeric" maxLength={4} value={value} onChange={e => setValue(e.target.value)}
+        aria-label={`Year for ${row.names}`} placeholder="Year" autoFocus
+        className="w-16 border border-gray-300 rounded px-2 py-0.5 text-xs" />
+      <button type="submit" disabled={saving} className="text-xs font-medium text-church-navy hover:underline">Save</button>
+      <button type="button" onClick={() => setOpen(false)} className="text-xs text-gray-400 hover:underline">Cancel</button>
+      {error && <span className="w-full text-right text-xs text-red-600">{error}</span>}
+    </form>
+  );
+}
+
+export default function AnniversariesView({ data, canEdit = false }) {
   const [monthFilter, setMonthFilter] = useState('All');
   const [search, setSearch] = useState('');
+  // Years saved on this page, by row id, until the next load brings them back
+  // from the server.
+  const [savedYears, setSavedYears] = useState({});
 
   if (!data) {
     return (
@@ -26,7 +83,11 @@ export default function AnniversariesView({ data }) {
   const thisMonth = MONTHS[now.getMonth()];
   const nextMonth = MONTHS[(now.getMonth() + 1) % 12];
 
-  const withDays = data.map(a => ({ ...a, daysUntil: daysUntil(a.monthNum, a.day) }));
+  const withDays = data.map(a => {
+    const year = a.id !== undefined && a.id in savedYears ? savedYears[a.id] : (a.year ?? null);
+    const next = nextOccurrence(a.monthNum, a.day);
+    return { ...a, year, daysUntil: next.days, nextYear: next.year };
+  });
 
   const upcoming = withDays
     .filter(a => a.daysUntil <= 30)
@@ -78,15 +139,18 @@ export default function AnniversariesView({ data }) {
             <thead>
               <tr className="bg-gray-50 text-left text-xs text-gray-500 uppercase tracking-wide">
                 <th className="px-4 py-2">Date</th>
-                <th className="px-4 py-2">Couple</th>
+                <th className="px-4 py-2">Who</th>
                 <th className="px-4 py-2 text-right">Days Away</th>
               </tr>
             </thead>
             <tbody>
               {upcoming.map((a, i) => (
                 <tr key={i} className={`${i % 2 === 0 ? 'bg-white' : 'bg-gray-50'} ${a.daysUntil <= 7 ? 'font-medium' : ''}`}>
-                  <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{a.date}</td>
-                  <td className="px-4 py-2 text-church-navy">{a.names}</td>
+                  <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{dateWithYear(a)}</td>
+                  <td className="px-4 py-2 text-church-navy">
+                    {a.names}
+                    {milestone(a, a.nextYear) && <span className="ml-2 text-xs text-gray-500">{milestone(a, a.nextYear)}</span>}
+                  </td>
                   <td className="px-4 py-2 text-right">
                     <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                       a.daysUntil <= 7  ? 'bg-red-100 text-red-700' :
@@ -140,9 +204,17 @@ export default function AnniversariesView({ data }) {
             <table className="w-full text-sm">
               <tbody>
                 {rows.map((a, i) => (
-                  <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                    <td className="px-4 py-2 text-gray-500 w-16">{a.date}</td>
-                    <td className="px-4 py-2">{a.names}</td>
+                  <tr key={a.id ?? i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                    <td className="px-4 py-2 text-gray-500 w-28 whitespace-nowrap">{dateWithYear(a)}</td>
+                    <td className="px-4 py-2">
+                      {a.names}
+                      {milestone(a, a.nextYear) && <span className="ml-2 text-xs text-gray-500">{milestone(a, a.nextYear)}</span>}
+                    </td>
+                    {canEdit && a.id !== undefined && (
+                      <td className="px-4 py-2 text-right">
+                        <YearEditor row={a} onSaved={year => setSavedYears(prev => ({ ...prev, [a.id]: year }))} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -237,7 +237,7 @@ function displayLine(work) {
 // ─── Everyone's, for the directory and the lookup ────────────────────────────
 
 const PERSON_COLUMNS = `
-  d.id, d.name, d.address, d.zip, d.phone, d.cell, d.email, d.photo, d.own_photo
+  d.id, d.name, d.address, d.city, d.state, d.zip, d.phone, d.cell, d.email, d.photo, d.own_photo
 `;
 
 function everyone() {
@@ -435,6 +435,106 @@ function find(viewer, { code = '', q = '', field = '', students = '', status = '
   };
 }
 
+// ─── Export ──────────────────────────────────────────────────────────────────
+//
+// The members by field, as rows for a spreadsheet (routes/work.js writes the
+// file). With nothing picked it is everybody: one row per person per field,
+// in the order of the browse list, then the students. With a search, a field
+// or a student list picked, it is exactly what Find by work shows for it,
+// band by band. The status chips and the retired tick narrow it the same way.
+
+const STATUS_NAMES = { working: 'Working', retired: 'Retired', home: 'Stay at home' };
+const NO_FIELD = 'No field given';
+
+const EXPORT_COLUMNS = [
+  ['Name', 26], ['Status', 13], ['Occupation', 30], ['Employer', 26], ['Second occupation', 26],
+  ['Student', 18], ['Grade or major', 22], ['School', 26],
+  ['Phone', 15], ['Cell', 15], ['Email', 30], ['Address', 40],
+];
+
+function exportCells(person, work, viewer, self) {
+  const shown = visibleTo(work, accessFor(viewer, self, person));
+  const place = [person.city, [person.state, person.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [
+    person.name,
+    STATUS_NAMES[statusOf(work)] || '',
+    work.occupation_title,
+    work.employer,
+    work.second_title,
+    work.student_level ? LEVEL_NAMES[work.student_level] : '',
+    work.student_level === 'k12' ? gradeLabel(work.grade) : (work.student_level ? work.major_title : ''),
+    shown.school,
+    person.phone || '',
+    person.cell || '',
+    person.email || '',
+    [person.address, place].filter(Boolean).join(', '),
+  ];
+}
+
+// Sheet names in Excel: at most 31 characters, none of : \ / ? * [ ]
+const sheetName = name => String(name).replace(/[:\\/?*[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Members';
+
+// Returns { title, count, sheets } for lib/xlsxWriter.js, or { error }.
+function exportSheets(viewer, { code = '', q = '', field = '', students = '', status = '', includeRetired = true } = {}) {
+  const self = selfOf(viewer);
+  const all = everyone();
+  const byId = new Map(all.map(entry => [entry.person.id, entry]));
+  const header = (first) => [first, ...EXPORT_COLUMNS.map(([name]) => name)].map(v => ({ v, style: 'header' }));
+  const widths = (first) => [first, ...EXPORT_COLUMNS.map(([, w]) => w)];
+  const rowFor = (label, { person, work }) => [label, ...exportCells(person, work, viewer, self)];
+
+  if (code || q.trim() || field || students) {
+    const result = find(viewer, { code, q, field, students, status, includeRetired });
+    if (result.error) return { error: result.error };
+    const rows = [];
+    const ids = new Set();
+    for (const band of result.bands) {
+      for (const p of band.people) {
+        const entry = byId.get(p.id);
+        if (!entry) continue;
+        rows.push(rowFor(band.label, entry));
+        ids.add(p.id);
+      }
+    }
+    const title = result.title || 'Members';
+    return {
+      title,
+      count: ids.size,
+      sheets: [{ name: sheetName(title), freeze: true, columns: widths(24), rows: [header('Match'), ...rows] }],
+    };
+  }
+
+  const people = all.filter(({ work }) =>
+    passesStatus(work, status) && (includeRetired || !work.retired || status === 'retired'));
+  const byField = [];
+  const unplaced = [];
+  for (const f of ref.FIELDS) {
+    for (const entry of people) {
+      if (codesOf(entry.work).some(c => ref.fieldIdOf(c) === f.id)) byField.push(rowFor(f.name, entry));
+    }
+  }
+  for (const entry of people) {
+    const placed = codesOf(entry.work).some(c => ref.FIELDS.some(f => f.id === ref.fieldIdOf(c)));
+    const hasWork = entry.work.occupation_title || entry.work.second_title || entry.work.retired || entry.work.stay_at_home;
+    if (!placed && hasWork) unplaced.push(rowFor(NO_FIELD, entry));
+  }
+  const studentRows = people
+    .filter(({ work }) => work.student_level)
+    .sort((a, b) => STUDENT_LEVELS.indexOf(a.work.student_level) - STUDENT_LEVELS.indexOf(b.work.student_level)
+      || GRADES.indexOf(a.work.grade) - GRADES.indexOf(b.work.grade)
+      || a.person.name.localeCompare(b.person.name))
+    .map(entry => rowFor(LEVEL_NAMES[entry.work.student_level], entry));
+
+  return {
+    title: 'Members by field',
+    count: people.length,
+    sheets: [
+      { name: 'By field', freeze: true, columns: widths(28), rows: [header('Field'), ...byField, ...unplaced] },
+      { name: 'Students', freeze: true, columns: widths(18), rows: [header('Level'), ...studentRows] },
+    ],
+  };
+}
+
 // ─── Keeper tools ────────────────────────────────────────────────────────────
 
 // Titles people typed that matched nothing on the list, with how many use each.
@@ -504,6 +604,7 @@ module.exports = {
   directoryLines,
   fieldCounts,
   find,
+  exportSheets,
   typedTitles,
   matchTyped,
   terms,

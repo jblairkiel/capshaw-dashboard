@@ -8,6 +8,7 @@ const work    = require('../lib/personWork');
 const profileRouter = require('../routes/profile');
 const workRouter    = require('../routes/work');
 const directoryVcard = require('../lib/directoryVcard');
+const { readWorkbook } = require('../lib/xlsxReader');
 
 // A small stand-in for the O*NET and CIP lists, in the build script's shape.
 const FIXTURE = {
@@ -354,5 +355,86 @@ describe('titles and keeper tools', () => {
     expect((await request(app).post('/api/work/terms').send({ term: 'X', code: 'nope' })).status).toBe(400);
     const gone = await request(app).delete(`/api/work/terms/${added.body.terms[0].id}`);
     expect(gone.body.terms).toEqual([]);
+  });
+});
+
+// ─── Download by field ───────────────────────────────────────────────────────
+
+describe('GET /api/work/export', () => {
+  beforeEach(async () => {
+    await put(MEMBER, DAD.id, { occupation_title: 'Registered Nurse', occupation_code: '29-1141.00', employer: 'Huntsville Hospital' });
+    await put(MEMBER, MUM.id, { occupation_title: 'Pharmacist', occupation_code: '29-1051.00', retired: true });
+    await put(KEEPER, NEIGHBOUR.id, { occupation_title: 'Lineman' });
+    await put(KEEPER, ENGINEER.id, { occupation_title: 'Electrical Engineer', occupation_code: '17-2071.00', second_title: 'Cattle Farmer', second_code: '45-2093.00' });
+    await put(MEMBER, KID.id, { student_level: 'k12', grade: '8', school: 'Madison Middle' });
+  });
+
+  const download = (qs = '', user = KEEPER) => request(buildApp(user)).get(`/api/work/export${qs ? `?${qs}` : ''}`)
+    .buffer(true).parse((r, cb) => {
+      const chunks = []; r.on('data', c => chunks.push(c)); r.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+  const values = row => Array.from(row || [], c => c?.value ?? '');
+  const column = (rows, heading) => {
+    const i = values(rows[0]).indexOf(heading);
+    return rows.slice(1).map(r => values(r)[i] ?? '');
+  };
+
+  test('only whoever looks after the directory may download', async () => {
+    expect((await request(buildApp(MEMBER)).get('/api/work/export')).status).toBe(403);
+    expect((await request(buildApp(PENDING)).get('/api/work/export')).status).toBe(403);
+  });
+
+  test('with nothing picked: everybody by field, then the students', async () => {
+    const res = await download();
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/spreadsheetml/);
+    expect(res.headers['content-disposition']).toMatch(/Capshaw Members by field \d{4}-\d{2}-\d{2}\.xlsx/);
+
+    const book = await readWorkbook(res.body);
+    expect(book.sheets.map(s => s.name)).toEqual(['By field', 'Students']);
+    const [byField, students] = book.sheets.map(s => s.rows);
+    expect(values(byField[0]).slice(0, 4)).toEqual(['Field', 'Name', 'Status', 'Occupation']);
+    // Lee Grant is in two fields; the typed title with no field comes last.
+    expect(column(byField, 'Name')).toEqual(['Lee Grant', 'Jo Harris', 'Ray Harris', 'Lee Grant', 'Pat Nolan']);
+    expect(column(byField, 'Field')).toEqual([
+      'Engineering & Architecture', 'Healthcare', 'Healthcare', 'Farming & Forestry', 'No field given',
+    ]);
+    expect(column(byField, 'Status')).toEqual(['Working', 'Retired', 'Working', 'Working', 'Working']);
+    expect(column(byField, 'Employer')[2]).toBe('Huntsville Hospital');
+    expect(column(byField, 'Cell')[2]).toBe('256-555-0101');
+    expect(column(students, 'Name')).toEqual(['Sam Harris']);
+    expect(column(students, 'Grade or major')).toEqual(['8th grade']);
+    expect(column(students, 'School')).toEqual(['Madison Middle']);   // the keeper sees a child's school
+  });
+
+  test('the status chips and retired tick narrow it', async () => {
+    const book = await readWorkbook((await download('retired=0')).body);
+    expect(column(book.sheets[0].rows, 'Name')).not.toContain('Jo Harris');
+  });
+
+  test('with a field picked: just that list, as Find by work shows it', async () => {
+    const res = await download('field=29');
+    expect(res.headers['content-disposition']).toMatch(/Capshaw Healthcare /);
+    const book = await readWorkbook(res.body);
+    expect(book.sheets.map(s => s.name)).toEqual(['Healthcare']);
+    expect(column(book.sheets[0].rows, 'Name')).toEqual(['Jo Harris', 'Ray Harris']);
+  });
+
+  test('with a search: each band, labelled', async () => {
+    const book = await readWorkbook((await download('code=29-1141.00')).body);
+    const rows = book.sheets[0].rows;
+    expect(column(rows, 'Match')).toEqual(['Same work', 'Same line of work']);
+    expect(column(rows, 'Name')).toEqual(['Ray Harris', 'Jo Harris']);
+  });
+
+  test('a bad choice is an error, not a file', async () => {
+    const res = await request(buildApp(KEEPER)).get('/api/work/export?field=99');
+    expect(res.status).toBe(400);
+  });
+
+  test('the download is in the action history', async () => {
+    await download('field=29');
+    const row = db.prepare("SELECT summary FROM action_log ORDER BY id DESC LIMIT 1").get();
+    expect(row.summary).toBe('Downloaded Healthcare (2 people)');
   });
 });

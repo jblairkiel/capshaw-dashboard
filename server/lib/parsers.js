@@ -820,11 +820,24 @@ function parseAnniversaries(html) {
     if (row.length === 1 && MONTHS.includes(row[0])) {
       currentMonth = row[0];
     } else if (row.length === 2 && currentMonth && row[0].match(/^\d+\/\d+/)) {
-      const [m, d] = row[0].split('/').map(Number);
-      entries.push({ month: currentMonth, date: row[0], names: row[1], monthNum: m, day: d });
+      const [m, d, y] = row[0].split('/').map(Number);
+      const year = fullYear(y);
+      entries.push({ month: currentMonth, date: year ? `${m}/${d}` : row[0], names: row[1], monthNum: m, day: d, year });
     }
   }
   return entries;
+}
+
+// The year on an anniversaries row, when the site gives one ("3/15/1962" or
+// "3/15/62"), as four digits; null when it gives only the month and day. A
+// two-digit year is read as the most recent such year not in the future.
+function fullYear(y, now = new Date()) {
+  if (!Number.isInteger(y) || y < 0) return null;
+  const thisYear = now.getFullYear();
+  if (y >= 1000) return y >= 1900 && y <= thisYear ? y : null;
+  if (y >= 100) return null;
+  const century = Math.floor(thisYear / 100) * 100;
+  return century + y <= thisYear ? century + y : century - 100 + y;
 }
 
 function parseDeacons(html) {

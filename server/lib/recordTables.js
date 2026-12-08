@@ -79,11 +79,22 @@ const TABLES = {
   anniversaries: {
     area:     'directory',
     entity:   'birthday or anniversary',
-    columns:  ['id', 'month', 'date', 'names', 'month_num', 'day'],
-    writable: ['month', 'date', 'names', 'month_num', 'day'],
+    columns:  ['id', 'month', 'date', 'names', 'month_num', 'day', 'year'],
+    writable: ['month', 'date', 'names', 'month_num', 'day', 'year'],
     search:   'names',
     order:    'month_num ASC, day ASC',
-    describe: r => `${r.names || 'somebody'} on ${r.date || 'an unset date'}`,
+    describe: r => `${r.names || 'somebody'} on ${r.date || 'an unset date'}${r.year ? `, ${r.year}` : ''}`,
+    // The year is a four-digit year no later than this one, or blank for not
+    // known (stored as NULL).
+    clean: body => {
+      if (body.year === undefined) return { body };
+      if (body.year === null || body.year === '') return { body: { ...body, year: null } };
+      const year = Number(body.year);
+      if (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear()) {
+        return { error: `The year should be four digits, from 1900 to ${new Date().getFullYear()}` };
+      }
+      return { body: { ...body, year } };
+    },
   },
   elders: {
     area:     'leadership',

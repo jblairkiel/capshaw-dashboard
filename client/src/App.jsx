@@ -636,7 +636,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       {siteData && !updating && !STANDALONE_TABS.has(activeTab) && (
         <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           {activeTab === 'attendance'    && <AttendanceView data={siteData.attendance} user={user} />}
-          {activeTab === 'anniversaries' && <AnniversariesView data={siteData.anniversaries} />}
+          {activeTab === 'anniversaries' && <AnniversariesView data={siteData.anniversaries} canEdit={hasArea(user, 'directory')} />}
         </main>
       )}
 

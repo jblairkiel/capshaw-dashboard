@@ -143,6 +143,40 @@ describe('/api/records', () => {
   });
 });
 
+// ─── Birthday years ─────────────────────────────────────────────────────────────
+
+describe('/api/records/anniversaries — the year', () => {
+  const ROW = () => db.prepare(
+    "INSERT INTO anniversaries (month, date, names, month_num, day) VALUES ('March', '3/14', 'Ray Harris', 3, 14)"
+  ).run().lastInsertRowid;
+  const setYear = (id, year, user = ADMIN) =>
+    request(buildApp(user)).patch(`/api/records/anniversaries/${id}`).send({ year });
+
+  beforeEach(() => { db.prepare('DELETE FROM anniversaries').run(); });
+
+  test('a four-digit year is kept, and blank clears it', async () => {
+    const id = ROW();
+    const set = await setYear(id, '1962');
+    expect(set.status).toBe(200);
+    expect(set.body.row.year).toBe(1962);
+    expect((await setYear(id, '')).body.row.year).toBeNull();
+  });
+
+  test('anything else is turned away', async () => {
+    const id = ROW();
+    for (const year of ['62', 'nineteen', 1899, new Date().getFullYear() + 1]) {
+      const res = await setYear(id, year);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/four digits/);
+    }
+    expect(db.prepare('SELECT year FROM anniversaries WHERE id = ?').get(id).year).toBeNull();
+  });
+
+  test('only whoever looks after the directory may set it', async () => {
+    expect((await setYear(ROW(), '1962', MEMBER)).status).toBe(403);
+  });
+});
+
 // ─── Contributions ──────────────────────────────────────────────────────────────
 //
 // Entering a new week's total is the contributions area's alone — reading is

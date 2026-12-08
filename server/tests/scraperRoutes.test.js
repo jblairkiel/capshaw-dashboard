@@ -248,6 +248,27 @@ describe('POST /api/members/update', () => {
     expect(backup.directory[0].name).toBe('Ray Harris');
   });
 
+  test('keeps a birthday year typed on the portal, and takes one the site gives', async () => {
+    const anniversaries = table([
+      ['March'],
+      ['3/14', 'Ray &amp; Jo Harris'],
+      ['3/20', 'Sam Harris'],
+      ['3/22/1980', 'Lee Grant'],
+    ]);
+    serveSite({ '/members/anniversaries-members-non-members': page(anniversaries) });
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    db.prepare("UPDATE anniversaries SET year = 1985 WHERE names = 'Ray & Jo Harris'").run();
+
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    const rows = Object.fromEntries(db.prepare('SELECT names, date, year FROM anniversaries').all().map(r => [r.names, r]));
+    expect(rows['Ray & Jo Harris'].year).toBe(1985);
+    expect(rows['Sam Harris'].year).toBeNull();
+    expect(rows['Lee Grant']).toMatchObject({ date: '3/22', year: 1980 });
+
+    const { body } = await request(buildApp(MEMBER)).get('/api/members/data');
+    expect(body.data.anniversaries.find(a => a.names === 'Ray & Jo Harris')).toMatchObject({ monthNum: 3, day: 14, year: 1985 });
+  });
+
   test('fails outright when the site bounces the scraper to the login page', async () => {
     serveSite({ '/members/attendance': page('', { url: 'https://capshawchurch.org/members/login' }) });
 

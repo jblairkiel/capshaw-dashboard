@@ -1,9 +1,10 @@
 // ─── /api/work — Work & School ───────────────────────────────────────────────
 //
 // The picker suggestions, the directory card lines and the Find by work lookup,
-// for any approved member; and the directory keeper's tools for typed titles
-// and local terms. Saving one person's details is on the profile API
-// (PUT /api/profile/person/:id/work), beside their other details.
+// for any approved member; and the directory keeper's tools: typed titles,
+// local terms and the members-by-field download. Saving one person's details
+// is on the profile API (PUT /api/profile/person/:id/work), beside their other
+// details.
 // See lib/personWork.js and lib/workReference.js.
 
 const express = require('express');
@@ -13,9 +14,19 @@ const { requireApproved, requireArea, holdsArea } = require('../middleware/auth'
 const actionLog = require('../lib/actionLog');
 const ref  = require('../lib/workReference');
 const work = require('../lib/personWork');
+const { writeWorkbook } = require('../lib/xlsxWriter');
 
 const viewerOf = req => ({ directory_id: req.user.directory_id, keeper: holdsArea(req.user, 'directory') });
 const str = v => (typeof v === 'string' ? v : '');
+
+const findOptions = req => ({
+  code:     str(req.query.code),
+  q:        str(req.query.q).slice(0, 80),
+  field:    str(req.query.field),
+  students: str(req.query.students),
+  status:   str(req.query.status),
+  includeRetired: req.query.retired !== '0',
+});
 
 // GET /api/work/titles?q=nurse&kind=occupation|major
 router.get('/titles', requireApproved, (req, res) => {
@@ -38,14 +49,7 @@ router.get('/fields', requireApproved, (req, res) => {
 // GET /api/work/find?code=29-1141.00 | q=nurse | field=29 | students=k12|all
 //   &status=working|retired|home|student &retired=0
 router.get('/find', requireApproved, (req, res) => {
-  const result = work.find(viewerOf(req), {
-    code:     str(req.query.code),
-    q:        str(req.query.q).slice(0, 80),
-    field:    str(req.query.field),
-    students: str(req.query.students),
-    status:   str(req.query.status),
-    includeRetired: req.query.retired !== '0',
-  });
+  const result = work.find(viewerOf(req), findOptions(req));
   if (result.error) return res.status(400).json({ success: false, error: result.error });
   res.json({ success: true, ...result });
 });
@@ -53,6 +57,35 @@ router.get('/find', requireApproved, (req, res) => {
 // ─── Keeper tools ─────────────────────────────────────────────────────────────
 
 const keeper = requireArea('directory');
+
+// A file name a download can carry: letters, digits and a few marks.
+const fileSafe = s => String(s).replace(/[^A-Za-z0-9 &().,'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// GET /api/work/export — the members by field as an Excel workbook, with the
+// same choices as /find. Nothing picked: everybody, by field, and the students.
+// For whoever looks after the directory, as it puts everybody's phone, email
+// and address in one file.
+router.get('/export', keeper, async (req, res) => {
+  const result = work.exportSheets(viewerOf(req), findOptions(req));
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  try {
+    const buffer = await writeWorkbook({ sheets: result.sheets });
+    const date = new Date().toISOString().slice(0, 10);
+    const name = `Capshaw ${fileSafe(result.title) || 'members'} ${date}.xlsx`;
+    actionLog.record(req.user, {
+      area: 'directory', action: 'other', entity: 'member list',
+      summary: `Downloaded ${result.title} (${result.count} ${result.count === 1 ? 'person' : 'people'})`,
+    });
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${name}"`,
+      'Cache-Control': 'no-store',
+    });
+    res.send(buffer);
+  } catch (err) {
+    res.status(500).json({ success: false, error: `Could not make the file: ${err.message}` });
+  }
+});
 
 router.get('/typed', keeper, (req, res) => {
   res.json({ success: true, typed: work.typedTitles(), terms: work.terms() });

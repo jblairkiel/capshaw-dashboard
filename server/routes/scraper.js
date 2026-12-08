@@ -158,10 +158,20 @@ const _saveScraped = db.transaction((data) => {
     }
   }
 
-  // Anniversaries
+  // Anniversaries. The rows are rebuilt from the site each time, but a year
+  // somebody typed in on the portal is kept: the site lists only the month and
+  // day, so a row that comes back with the same names on the same day gets its
+  // year back. A year the site does give wins.
+  const annKey = (names, monthNum, day) => `${Number(monthNum) || 0}-${Number(day) || 0}-${String(names || '').trim().toLowerCase()}`;
+  const keptYears = new Map(
+    db.prepare('SELECT names, month_num, day, year FROM anniversaries WHERE year IS NOT NULL').all()
+      .map(r => [annKey(r.names, r.month_num, r.day), r.year]));
   db.prepare('DELETE FROM anniversaries').run();
-  const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day) VALUES (?, ?, ?, ?, ?)');
-  for (const r of (data.anniversaries || [])) insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0);
+  const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day, year) VALUES (?, ?, ?, ?, ?, ?)');
+  for (const r of (data.anniversaries || [])) {
+    const year = Number.isInteger(r.year) ? r.year : (keptYears.get(annKey(r.names, r.monthNum, r.day)) ?? null);
+    insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0, year);
+  }
 
   // Deacons
   db.prepare('DELETE FROM deacon_duties').run();
@@ -247,7 +257,7 @@ function readData() {
       attendance:     db.prepare('SELECT date, service, count FROM attendance ORDER BY date DESC').all(),
       sermons:        db.prepare('SELECT date, title, speaker, type, series, service FROM sermons ORDER BY date DESC').all(),
       visitors,
-      anniversaries:  db.prepare('SELECT month, date, names, month_num AS monthNum, day FROM anniversaries ORDER BY month_num, day').all(),
+      anniversaries:  db.prepare('SELECT id, month, date, names, month_num AS monthNum, day, year FROM anniversaries ORDER BY month_num, day').all(),
       deacons,
       bulletins:      db.prepare('SELECT url, label FROM bulletins').all(),
     };

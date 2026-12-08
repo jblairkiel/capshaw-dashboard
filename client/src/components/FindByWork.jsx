@@ -11,7 +11,12 @@ import { STUDENT_LEVELS } from '../lib/work';
 // keeps a child's hidden school out (GET /api/work/find).
 //
 // `query` is what to look for: { q }, { code, label }, { field }, { students };
-// the directory's card lines set it when a line is tapped.
+// the directory's card lines set it when a line is tapped. Anything narrowing
+// the list (a search, a field, a status chip, leaving out retired people) shows
+// a "Clear filters" button that puts all of it back.
+//
+// Whoever looks after the directory also gets a download: what is on screen,
+// or with nothing picked, everybody by field (GET /api/work/export).
 
 const STATUS_CHIPS = [
   { id: '',        label: 'Everyone' },
@@ -249,6 +254,24 @@ export default function FindByWork({ query, onQuery, canKeep = false }) {
   }
 
   const heading = query.label || result?.title || query.q;
+  const filtered = searching || !!status || !includeRetired;
+
+  function clearAll() {
+    clearTimeout(timer.current);
+    setText('');
+    setStatus('');
+    setIncludeRetired(true);
+    onQuery({});
+  }
+
+  function backToFields() {
+    clearTimeout(timer.current);
+    setText('');
+    onQuery({});
+  }
+
+  const exportQuery = queryString(query, status, includeRetired);
+  const exportHref = `/api/work/export${exportQuery ? `?${exportQuery}` : ''}`;
 
   return (
     <div className="space-y-4">
@@ -261,10 +284,17 @@ export default function FindByWork({ query, onQuery, canKeep = false }) {
           aria-label="Search a job, field, major or workplace"
           className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-church-navy w-full sm:w-80"
         />
-        {searching && (
-          <button type="button" onClick={() => { setText(''); onQuery({}); }} className="text-xs text-amber-600 hover:text-amber-800">
-            All fields
+        {filtered && (
+          <button type="button" onClick={clearAll}
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-full border border-church-navy text-xs font-medium text-church-navy hover:bg-church-navy hover:text-church-gold">
+            <span aria-hidden="true">✕</span> Clear filters
           </button>
+        )}
+        {canKeep && (
+          <a href={exportHref} download
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto sm:ml-auto px-3 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+            <span aria-hidden="true">⬇</span> {searching ? 'Download this list' : 'Download members by field'} (Excel)
+          </a>
         )}
       </div>
 
@@ -286,6 +316,9 @@ export default function FindByWork({ query, onQuery, canKeep = false }) {
       <div className="card">
         {searching ? (
           <>
+            <button type="button" onClick={backToFields} className="text-xs text-church-navy hover:underline mb-2">
+              ← Back to the list of fields
+            </button>
             {heading && <h3 className="font-semibold text-church-navy mb-3">{heading}</h3>}
             {loading && !result ? <p className="text-sm text-gray-400">Looking…</p> : result && <Results result={result} />}
           </>

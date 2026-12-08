@@ -236,6 +236,59 @@ describe('AnniversariesView', () => {
     render(<AnniversariesView data={data} />);
     expect(screen.getByText('John & Jane Smith')).toBeInTheDocument();
   });
+
+  describe('with years', () => {
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+    const MARCH = [
+      { id: 1, month: 'March', date: '3/15', names: 'Ray Harris',     monthNum: 3, day: 15, year: 1962 },
+      { id: 2, month: 'March', date: '3/20', names: 'Lee & Ann Grant', monthNum: 3, day: 20, year: 1986 },
+      { id: 3, month: 'March', date: '3/22', names: 'Sam Harris',      monthNum: 3, day: 22, year: null },
+    ];
+
+    test('shows the year, and what the next one marks', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 2, 1));
+      render(<AnniversariesView data={MARCH} />);
+      expect(screen.getAllByText('3/15/1962').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('turns 64').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('40 years').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('3/22').length).toBeGreaterThan(0);   // no year known
+      expect(screen.queryByRole('button', { name: /year for/ })).not.toBeInTheDocument();
+    });
+
+    test('the day itself is Today!', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 2, 15, 18, 30));
+      render(<AnniversariesView data={MARCH} />);
+      expect(screen.getByText('Today!')).toBeInTheDocument();
+    });
+
+    test('whoever looks after the directory may add a year', async () => {
+      const fetchMock = vi.fn(() => Promise.resolve({
+        json: () => Promise.resolve({ success: true, row: { ...MARCH[2], year: 2015 } }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      render(<AnniversariesView data={MARCH} canEdit />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add the year for Sam Harris' }));
+      fireEvent.change(screen.getByLabelText('Year for Sam Harris'), { target: { value: '2015' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.getAllByText('3/22/2015').length).toBeGreaterThan(0));
+      expect(fetchMock).toHaveBeenCalledWith('/api/records/anniversaries/3', expect.objectContaining({
+        method: 'PATCH', body: JSON.stringify({ year: '2015' }),
+      }));
+    });
+
+    test('a year the server turns away says why', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+        json: () => Promise.resolve({ success: false, error: 'The year should be four digits, from 1900 to 2026' }),
+      })));
+      render(<AnniversariesView data={MARCH} canEdit />);
+      fireEvent.click(screen.getByRole('button', { name: 'Change the year for Ray Harris' }));
+      fireEvent.change(screen.getByLabelText('Year for Ray Harris'), { target: { value: '62' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(/four digits/)).toBeInTheDocument();
+    });
+  });
 });
 
 // ─── LeadershipView ───────────────────────────────────────────────────────────
