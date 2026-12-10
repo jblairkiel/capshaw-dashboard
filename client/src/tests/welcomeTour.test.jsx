@@ -133,7 +133,7 @@ describe('WelcomeTour', () => {
 
     expect(await screen.findByRole('heading', { name: 'Start with your profile' })).toBeInTheDocument();
     expect(goTo).toHaveBeenLastCalledWith('profile');
-    expect(screen.getByText(`Welcome tour · step 1 of ${steps.length}`)).toBeInTheDocument();
+    expect(screen.getByText(`Welcome tour · step 1 of ${steps.length} · Your profile`)).toBeInTheDocument();
     const [started] = posts(fetchMock, '/runs');
     expect(started).toMatchObject({ source: 'first-sign-in', stepsTotal: steps.length });
     expect(posts(fetchMock, '/runs/41/step')[0]).toMatchObject({ step: 'profile', index: 0, arrived: true });
