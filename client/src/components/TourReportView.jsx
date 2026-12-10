@@ -149,7 +149,7 @@ export default function TourReportView() {
 
       <section className="card overflow-x-auto">
         <h2 className="section-heading">Step by step</h2>
-        <p className="text-xs text-gray-500 mb-3">First tours only. "Stopped here" counts the tours that ended, or were left, on that step.</p>
+        <p className="text-xs text-gray-500 mb-3">First tours only. Stopped here counts the tours that ended, or were left, on that step.</p>
         {report.funnel.length === 0 ? <p className="text-sm text-gray-500">Nobody has started the tour yet.</p> : (
           <table className="w-full text-sm">
             <thead>
