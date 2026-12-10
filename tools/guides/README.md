@@ -9,6 +9,16 @@ a 1920×1080 MP4.
 node tools/guides/run.js tour          # → tools/guides/output/tour.mp4
 ```
 
+Guides so far: `tour` (three minutes across the portal), `create-account`
+(signing up with Google or Facebook, and the waiting page),
+`create-account-email` (signing up with an email address and password, for
+when the portal's real email is on) and `approve-member` (for admins: approving someone and pairing
+them with the directory). One per feature of the member portal, each step on
+screen for at least 10 seconds: `my-week`, `serving`, `household`,
+`upcoming-service`, `signups`, `calendar`, `groups`, `rotations`, `inbox`,
+`bible-class`, `site-jobs` and `admin-tools`. `.github/workflows/guides.yml`
+records them all on GitHub, one job per guide.
+
 Nothing here touches the real database. The portal it starts can't scrape the
 church site or send email: `lib/servers.js` blanks those settings from `.env`.
 Everything a run writes goes in `tools/guides/work/<guide>/` and
@@ -30,6 +40,7 @@ No system ffmpeg is needed, because `imageio-ffmpeg` brings its own.
 node tools/guides/run.js tour                        # the whole guide
 node tools/guides/run.js tour --only=phone           # just one segment: a clip, no cards
 node tools/guides/run.js tour --pace=0.7             # shorter reading pauses
+node tools/guides/run.js tour --step=10              # each caption stays up at least 10s
 ```
 
 Each run also writes contact sheets to `output/<guide>-review/`: sixteen
@@ -48,6 +59,7 @@ A guide is one file in `guides/`. `guides/tour.js` is the example to copy:
 module.exports = {
   duration: 180,     // exact length in seconds, or leave it out for the natural length
   pace: 0.85,        // scales the reading pauses
+  stepSeconds: 10,   // optional: least time each caption stays on screen
   cards: { title: { heading, sub, note }, end: { heading, items: [...] } },
   async prepare({ request, work, facts, python }) { /* uploads etc., signed in */ },
   segments: [
@@ -56,6 +68,7 @@ module.exports = {
       device: 'desktop',            // or 'phone'
       signedIn: false,              // default true
       start: '/',                   // where the browser opens; ?page=<tab> works
+      // signInAs: 'waiting',     // start signed in as facts.waiting instead
       ready: ({ page }) => page.locator('input[type=email]'),
       async run({ d, page, phone, facts }) { ... },
     },
@@ -73,6 +86,7 @@ Inside `run`, `d` (see `lib/director.js`) does the work:
 | `d.callout(locator \| [first, last], label)` | a gold box around the element(s), with a label |
 | `d.clear()` | removes the callouts |
 | `d.hold(ms)` | a reading pause (scaled by `--pace`) |
+| `d.step()` | waits until the current caption has been up for `stepSeconds` (also done by `caption`, `clear` and `hideCaption`) |
 | `d.sleep(ms)` | a pause that isn't scaled, for waiting on the app |
 | `d.nav('Church Office', 'Weekly Newsletter')` | picks a page from the desktop menu |
 | `d.menu('My Inbox')` | picks a page from the phone menu |
@@ -93,7 +107,9 @@ So scenes must never type a name or a date directly. Two ways around it:
   `work/<guide>/facts.json`: the account to sign in as (a group leader, with
   an upcoming meeting), a family to search for, a guest with a follow-up
   history, a member still waiting for approval, and the email that went out
-  about the meeting. If a new guide needs something else, add it there.
+  about the meeting. Two made-up newcomers too: `waiting`, who has
+  registered and is waiting for approval, and `newcomer`, whom the sign-up
+  scene types into the form. If a new guide needs something else, add it there.
 - **Position**: "the second service in the list"
   (`page.locator('main div.card.py-3 > button').nth(1)`), "the first open
   slot" (`tr` containing "Nobody yet"), and so on.

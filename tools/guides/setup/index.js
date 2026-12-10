@@ -27,6 +27,15 @@ const { hashPassword } = require(`${REPO}/server/lib/passwords`);
 // Local only: this account exists in the run's throwaway database and nowhere
 // else, and the servers it signs in to listen on localhost.
 const LOGIN = { email: 'guide@example.com', password: 'Guide-Sample-Password-2026' };
+// A made-up newcomer who has registered and is waiting for approval.
+const WAITING = { email: 'sam.newcomer@example.com', password: 'Guide-Waiting-Password-2026', name: 'Sam Newcomer' };
+// What the sign-up scene types. Nobody has this address until the scene
+// registers it.
+const NEWCOMER = { email: 'taylor.newcomer@example.com', password: 'Sunday-Morning-Hymns-26', name: 'Taylor Newcomer' };
+// Two approved members for the welcome tour guides: one who looks after a
+// single part of the site, and one who looks after nothing.
+const ROLE_HOLDER = { email: 'role.holder@example.com', password: 'Guide-Role-Password-2026', area: 'visitors', areaLabel: 'Guest Tracker' };
+const PLAIN_MEMBER = { email: 'plain.member@example.com', password: 'Guide-Member-Password-2026' };
 
 const surname = name => name.trim().split(/\s+/).pop();
 
@@ -95,6 +104,45 @@ const surname = name => name.trim().split(/\s+/).pop();
   });
   const pendingName = members[members.length - 1].name;
 
+  // The welcome tour's two sample members, each paired with a directory entry
+  // nobody else has.
+  const spare = others.filter(p => !members.includes(p));
+  const addTourMember = async (account, person) => {
+    const { lastInsertRowid } = db.prepare(`
+      INSERT INTO users (provider, provider_id, email, name, role, password_hash, email_verified_at, directory_id, approved_at)
+      VALUES ('local', ?, ?, ?, 'approved', ?, datetime('now'), ?, datetime('now', '-1 hour'))
+    `).run(account.email, account.email, person.name, await hashPassword(account.password), person.id);
+    return { ...account, id: Number(lastInsertRowid), name: person.name };
+  };
+  const roleHolder = await addTourMember(ROLE_HOLDER, spare[0]);
+  db.prepare('INSERT INTO user_areas (user_id, area) VALUES (?, ?)').run(roleHolder.id, ROLE_HOLDER.area);
+  const plainMember = await addTourMember(PLAIN_MEMBER, spare[1]);
+
+  // Somebody new who registered with an email address and password and has
+  // opened the confirmation link, but is not approved yet: what the
+  // "create your account" guide signs in as to show the waiting page. Not in
+  // the directory, because pairing them with an entry is the admin's job.
+  db.prepare(`
+    INSERT INTO users (provider, provider_id, email, name, role, password_hash, email_verified_at)
+    VALUES ('local', ?, ?, ?, 'pending', ?, datetime('now'))
+  `).run(WAITING.email, WAITING.email, WAITING.name, await hashPassword(WAITING.password));
+
+  // ── The welcome tour ──────────────────────────────────────────────────────
+  //
+  // Everybody here but the two tour members counts as having been around
+  // before the tour, so it does not pop up in the other guides. The two tour
+  // members were approved an hour ago and have not signed in yet, so the tour
+  // greets them the first time they do. The admin tour guide offers it to the
+  // admin again in its own prepare step, the way an admin would for anyone.
+  const hasTour = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'member_tour'").get();
+  if (hasTour) {
+    db.prepare(`
+      INSERT OR IGNORE INTO member_tour (user_id, status)
+      SELECT id, 'not-needed' FROM users WHERE role <> 'pending' AND id NOT IN (?, ?)
+    `).run(roleHolder.id, plainMember.id);
+  }
+  const adminId = db.prepare('SELECT id FROM users WHERE email = ?').get(LOGIN.email).id;
+
   // ── The newsletter ────────────────────────────────────────────────────────
   //
   // The bulletin sample data carries real-looking names (issue #95). Until the
@@ -135,6 +183,11 @@ const surname = name => name.trim().split(/\s+/).pop();
     guest: guest.name,
     volunteer: volunteer.name,
     pending: pendingName,
+    waiting: WAITING,
+    newcomer: NEWCOMER,
+    admin: { id: adminId, name: me.name },
+    roleHolder,
+    plainMember,
   };
   fs.writeFileSync(path.join(work, 'facts.json'), JSON.stringify(facts, null, 2));
   console.log(`  signed in as ${me.name}; featuring the ${family} family, guest ${guest.name}, meeting "${event.title}"`);

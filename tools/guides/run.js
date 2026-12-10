@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Records a guide end to end:
 //
-//   node tools/guides/run.js <guide> [--only=seg1,seg2] [--pace=0.85] [--no-video]
+//   node tools/guides/run.js <guide> [--only=seg1,seg2] [--pace=0.85] [--step=10] [--no-video]
 //
 // 1. a fresh throwaway database in tools/guides/work/<guide>/, filled with the
 //    app's own sample data plus portraits, accounts and a few documents
@@ -26,7 +26,7 @@ function die(message) { console.error(`\n${message}\n`); process.exit(1); }
 
 if (!guideName) {
   const guides = fs.readdirSync(path.join(HERE, 'guides')).filter(f => f.endsWith('.js')).map(f => f.replace(/\.js$/, ''));
-  die(`Which guide? node tools/guides/run.js <${guides.join('|')}> [--only=segment,…] [--pace=0.85] [--no-video]`);
+  die(`Which guide? node tools/guides/run.js <${guides.join('|')}> [--only=segment,…] [--pace=0.85] [--step=10] [--no-video]`);
 }
 const guideFile = path.join(HERE, 'guides', `${path.basename(guideName)}.js`);
 if (!fs.existsSync(guideFile)) die(`There is no guide called "${guideName}" in tools/guides/guides/.`);
@@ -46,6 +46,8 @@ const { renderCards } = require('./lib/cards');
 
 const only = typeof flag('only') === 'string' ? flag('only').split(',') : null;
 const pace = Number(flag('pace') ?? guide.pace ?? 1);
+// The least time each caption stays up, in seconds (--step=10 or a guide's stepSeconds).
+const stepMs = 1000 * Number(flag('step') ?? guide.stepSeconds ?? 0);
 const segments = guide.segments.filter(s => !only || only.includes(s.name));
 if (!segments.length) die(`No segments match --only=${only}. This guide has: ${guide.segments.map(s => s.name).join(', ')}`);
 
@@ -80,13 +82,30 @@ const python = async (script, scriptArgs = []) => run(PYTHON, [path.join(HERE, s
     // and the requests `prepare` makes.
     const session = await browser.newContext({ viewport: null, baseURL: portal.base, extraHTTPHeaders: { Origin: portal.base } });
     const page = await session.newPage();
-    await page.goto('/');
-    await page.fill('input[type=email]', facts.login.email);
-    await page.fill('input[type=password]', facts.login.password);
-    await page.click('button[type=submit]');
-    await page.locator('input[type=password]').waitFor({ state: 'detached', timeout: 15000 });
+    const signIn = async (p, login) => {
+      await p.goto('/');
+      await p.fill('input[type=email]', login.email);
+      await p.fill('input[type=password]', login.password);
+      await p.click('button[type=submit]');
+      await p.locator('input[type=password]').waitFor({ state: 'detached', timeout: 15000 });
+    };
+    await signIn(page, facts.login);
     const storageState = path.join(work, 'session.json');
     await session.storageState({ path: storageState });
+
+    // A segment with `signInAs: '<fact>'` starts signed in as that sample
+    // account instead (facts[<fact>] holds its email and password), so a
+    // scene can open on what somebody else sees without signing in on camera.
+    const otherStates = {};
+    for (const seg of segments.filter(s => s.signInAs && !otherStates[s.signInAs])) {
+      const login = facts[seg.signInAs];
+      if (!login?.email || !login?.password) throw new Error(`${seg.name}: facts.${seg.signInAs} has no email and password to sign in with`);
+      const other = await browser.newContext({ viewport: null, baseURL: portal.base, extraHTTPHeaders: { Origin: portal.base } });
+      await signIn(await other.newPage(), login);
+      otherStates[seg.signInAs] = path.join(work, `session-${seg.signInAs}.json`);
+      await other.storageState({ path: otherStates[seg.signInAs] });
+      await other.close();
+    }
     if (guide.prepare) {
       step('Preparing what the scenes show');
       await guide.prepare({ request: session.request, work, facts, base: portal.base, python });
@@ -98,8 +117,8 @@ const python = async (script, scriptArgs = []) => run(PYTHON, [path.join(HERE, s
     for (const seg of segments) {
       step(`Recording ${seg.name} (${seg.device || 'desktop'})`);
       const s = await openSegment(browser, {
-        base: portal.base, work, name: seg.name, device: seg.device, pace, start: seg.start || '/',
-        storageState: seg.signedIn === false ? undefined : storageState,
+        base: portal.base, work, name: seg.name, device: seg.device, pace, stepMs, start: seg.start || '/',
+        storageState: seg.signInAs ? otherStates[seg.signInAs] : seg.signedIn === false ? undefined : storageState,
       });
       try {
         await seg.ready({ page: s.page, phone: s.phone }).waitFor({ timeout: 20000 });
@@ -114,6 +133,10 @@ const python = async (script, scriptArgs = []) => run(PYTHON, [path.join(HERE, s
       } catch (e) {
         const shot = path.join(work, `failed-${seg.name}.png`);
         await s.page.screenshot({ path: shot }).catch(() => {});
+        // The words on screen too, for runs (like CI) where the screenshot is
+        // hard to get at.
+        const words = await s.page.evaluate(() => document.body.innerText).catch(() => '');
+        if (words) console.error(`\nOn screen when ${seg.name} failed:\n${words.replace(/\n{2,}/g, '\n').slice(0, 2000)}\n`);
         throw new Error(`${seg.name} failed: ${e.message.split('\n')[0]}\nThe screen at that moment: ${shot}`);
       } finally {
         await s.close();
