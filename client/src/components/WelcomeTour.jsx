@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Dialog from './Dialog';
-import { tourStepsFor, deviceFor, tourPost, tourState } from '../lib/tour';
+import { tourStepsFor, deviceFor, tourPost, tourState, TOUR_SECTIONS } from '../lib/tour';
 
 // ─── The welcome tour ─────────────────────────────────────────────────────────
 //
 // Offered once a member's account is approved, the first time they open the
-// portal (server/lib/memberTour.js decides when). It opens My Household &
-// Preferences first, then walks the menus a page at a time, and ends on How It
-// Works, where it can be taken again; it can also be taken again from the
-// menu under their name.
+// portal (server/lib/memberTour.js decides when). Each tour is built for the
+// person taking it (lib/tour.js): My Household & Preferences first, then a
+// stop for each part of the site they look after, then the pages everybody
+// uses, ending on How It Works, where it can be taken again; it can also be
+// taken again from the menu under their name. A checkpoint timeline along the
+// bottom shows the four parts and every step, and any step already reached can
+// be opened from it.
 //
 // The tour runs entirely here. The server only keeps the record: when it was
 // offered, each step reached, the time spent on it while the page was in view,
@@ -25,10 +28,10 @@ function screenWidth() {
   return typeof window !== 'undefined' ? window.innerWidth : null;
 }
 
-export default function WelcomeTour({ user, impersonatedBy, groups, goTo, request }) {
+export default function WelcomeTour({ user, impersonatedBy, goTo, request }) {
   const counted = !!user && user.role !== 'pending' && !impersonatedBy;
   const [prompt, setPrompt] = useState(null);      // null | { kind: 'welcome' } | { kind: 'resume', resume }
-  const [run, setRun] = useState(null);            // null | { runId, steps, index }
+  const [run, setRun] = useState(null);            // null | { runId, steps, index, furthest }
 
   // Time on the current step, counted only while the page is in view.
   const shownSince = useRef(null);
@@ -105,13 +108,13 @@ export default function WelcomeTour({ user, impersonatedBy, groups, goTo, reques
   const show = useCallback((r, index) => {
     const step = r.steps[index];
     if (step?.page) goTo(step.page);
-    setRun({ ...r, index });
+    setRun({ ...r, index, furthest: Math.max(r.furthest ?? 0, index) });
     restartClock();
   }, [goTo, restartClock]);
 
   const begin = useCallback(async source => {
     setPrompt(null);
-    const steps = tourStepsFor(groups);
+    const steps = tourStepsFor(user);
     const width = screenWidth();
     const started = counted
       ? await tourPost('/runs', { source, device: deviceFor(width), width, stepsTotal: steps.length })
@@ -119,29 +122,31 @@ export default function WelcomeTour({ user, impersonatedBy, groups, goTo, reques
     const r = { runId: started?.runId ?? null, steps, index: 0 };
     show(r, 0);
     sendStep(r, 0, { arrived: true });
-  }, [groups, counted, show, sendStep]);
+  }, [user, counted, show, sendStep]);
 
   const carryOn = useCallback(resume => {
     setPrompt(null);
-    const steps = tourStepsFor(groups);
+    const steps = tourStepsFor(user);
     let index = steps.findIndex(s => s.id === resume.step);
     if (index < 0) index = Math.min(Math.max(0, resume.index ?? 0), steps.length - 1);
-    const r = { runId: resume.runId, steps, index };
+    const r = { runId: resume.runId, steps, index, furthest: index };
     if (counted) tourPost(`/runs/${resume.runId}/resume`);
     show(r, index);
     sendStep(r, index, { arrived: true });
-  }, [groups, counted, show, sendStep]);
+  }, [user, counted, show, sendStep]);
 
-  const move = useCallback(by => {
+  const goToStep = useCallback(next => {
     const r = runRef.current;
-    if (!r) return;
-    const next = r.index + by;
-    if (next < 0 || next >= r.steps.length) return;
+    if (!r || next === r.index || next < 0 || next >= r.steps.length) return;
     const seconds = takeSeconds();
     if (seconds > 0) sendStep(r, r.index, { seconds });
     show(r, next);
-    sendStep(r, next, { arrived: true, back: by < 0 });
+    sendStep(r, next, { arrived: true, back: next < r.index });
   }, [takeSeconds, sendStep, show]);
+  const move = useCallback(by => {
+    const r = runRef.current;
+    if (r) goToStep(r.index + by);
+  }, [goToStep]);
 
   const finish = useCallback(outcome => {
     const r = runRef.current;
@@ -256,22 +261,20 @@ export default function WelcomeTour({ user, impersonatedBy, groups, goTo, reques
   if (!run) return null;
   const step = run.steps[run.index];
   const last = run.index === run.steps.length - 1;
-  const percent = Math.round(((run.index + 1) / run.steps.length) * 100);
-
   return (
     <div
       role="dialog"
       aria-label="Welcome tour"
       className="fixed z-40 inset-x-2 bottom-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-white rounded-xl shadow-2xl border border-church-gold/40"
     >
-      <div className="h-1 bg-gray-100 rounded-t-xl overflow-hidden">
-        <div className="h-full bg-church-gold transition-all" style={{ width: `${percent}%` }} />
-      </div>
       <div className="px-4 py-3 space-y-2 max-h-[45vh] overflow-y-auto">
-        <p className="text-xs text-gray-400">Welcome tour · step {run.index + 1} of {run.steps.length}</p>
+        <p className="text-xs text-gray-400">
+          Welcome tour · step {run.index + 1} of {run.steps.length} · {TOUR_SECTIONS.find(x => x.id === step.section)?.label}
+        </p>
         <h3 className="font-semibold text-church-navy">{step.title}</h3>
         {step.body.map((p, i) => <p key={i} className="text-sm text-gray-700">{p}</p>)}
       </div>
+      <Timeline run={run} onOpen={goToStep} />
       <div className="flex items-center gap-2 px-4 py-3 border-t border-gray-100">
         <button onClick={() => finish('ended-early')} className="text-xs text-gray-500 underline hover:text-gray-700 mr-auto">
           End tour
@@ -295,5 +298,54 @@ export default function WelcomeTour({ user, impersonatedBy, groups, goTo, reques
         )}
       </div>
     </div>
+  );
+}
+
+// ─── The checkpoint timeline ──────────────────────────────────────────────────
+// Every step of this person's tour as a checkpoint, grouped into its parts.
+// Steps already reached can be opened again; the rest show what is coming.
+function Timeline({ run, onOpen }) {
+  const parts = TOUR_SECTIONS
+    .map(sec => ({ ...sec, steps: run.steps.map((s, i) => ({ ...s, i })).filter(s => s.section === sec.id) }))
+    .filter(sec => sec.steps.length > 0);
+
+  return (
+    <nav aria-label="Tour checkpoints" className="px-4 pt-3 pb-2 border-t border-gray-100">
+      <ol className="flex gap-1.5">
+        {parts.map(sec => {
+          const done = sec.steps.every(s => s.i < run.index);
+          const here = sec.steps.some(s => s.i === run.index);
+          return (
+            <li key={sec.id} className="min-w-0" style={{ flexGrow: sec.steps.length, flexBasis: 0 }}>
+              <div className="flex gap-0.5">
+                {sec.steps.map(s => {
+                  const reached = s.i <= run.furthest;
+                  const current = s.i === run.index;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => onOpen(s.i)}
+                      disabled={!reached || current}
+                      title={s.title}
+                      aria-label={`${s.title}${current ? ' (you are here)' : reached ? '' : ' (not reached yet)'}`}
+                      aria-current={current ? 'step' : undefined}
+                      className={`flex-1 h-2.5 rounded-full transition-colors ${
+                        current ? 'bg-church-navy ring-2 ring-church-gold'
+                          : reached ? 'bg-church-gold hover:bg-church-navy/60'
+                          : 'bg-gray-200'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <p className={`text-[11px] mt-1 truncate ${here ? 'text-church-navy font-semibold' : done ? 'text-gray-500' : 'text-gray-400'}`}>
+                {done ? '✓ ' : ''}{sec.label}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

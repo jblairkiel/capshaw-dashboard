@@ -669,7 +669,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
         </button>
       </footer>
 
-      <WelcomeTour user={user} impersonatedBy={impersonatedBy} groups={GROUPS} goTo={goTo} request={tourRequest} />
+      <WelcomeTour user={user} impersonatedBy={impersonatedBy} goTo={goTo} request={tourRequest} />
 
       {reportingBug && (
         <BugReportDialog

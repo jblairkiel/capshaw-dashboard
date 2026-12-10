@@ -2,7 +2,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, test, expect, vi, afterEach, beforeEach } from 'vitest';
 import WelcomeTour from '../components/WelcomeTour';
 import TourReportView from '../components/TourReportView';
-import { TOUR_STEPS, tourStepsFor, deviceFor, stepTitle } from '../lib/tour';
+import { tourStepsFor, deviceFor, stepTitle } from '../lib/tour';
+import { AREAS } from '../lib/roles';
 
 // The tour runs in the browser; the server only keeps the record. These check
 // when it is offered, that it walks profile → the site → How It Works, and
@@ -30,25 +31,52 @@ beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the steps', () => {
-  test('profile first, How It Works last, and the office and admin steps only for those who have them', () => {
-    const member = tourStepsFor([]);
-    expect(member[0]).toMatchObject({ id: 'profile', page: 'profile' });
-    expect(member.at(-1)).toMatchObject({ id: 'replay', page: 'how-it-works', target: 'replay-tour' });
-    expect(member.map(s => s.id)).not.toContain('office');
-    expect(member.map(s => s.id)).not.toContain('admin');
+  test('a member with no roles: profile, then the pages everybody uses, then How It Works', () => {
+    const steps = tourStepsFor(MEMBER);
+    expect(steps[0]).toMatchObject({ id: 'profile', section: 'profile', page: 'profile' });
+    expect(steps.filter(s => s.section === 'roles')).toEqual([]);
+    expect(steps[1]).toMatchObject({ id: 'my-week', section: 'common' });
+    expect(steps.at(-1)).toMatchObject({ id: 'replay', section: 'end', page: 'how-it-works', target: 'replay-tour' });
+  });
 
-    const keeper = tourStepsFor([{ id: 'office', items: [{ id: 'bulletin', label: 'Weekly Newsletter' }] }, { id: 'admin', items: [] }]);
-    const office = keeper.find(s => s.id === 'office');
-    expect(office.body[0]).toContain('Weekly Newsletter');
-    expect(keeper.map(s => s.id)).toContain('admin');
-    expect(keeper.at(-1).id).toBe('replay');
+  test('a member\'s roles come next, one stop per page they look after, before the common pages', () => {
+    const steps = tourStepsFor({ ...MEMBER, areas: ['songs', 'worship-order', 'bulletin', 'summary-report'] });
+    const roles = steps.filter(s => s.section === 'roles');
+    expect(roles.map(s => s.id)).toEqual(['role-upcoming', 'role-bulletin', 'role-record-keeping']);
+    expect(roles.map(s => s.page)).toEqual(['upcoming', 'bulletin', 'record-keeping']);
+    // Two areas on one page share its stop, each with what it lets them do.
+    expect(roles[0].body).toHaveLength(2);
+    expect(roles[0].body.join(' ')).toContain('Song Tracker');
+    expect(roles[0].body.join(' ')).toContain('Worship Organizer');
+    // Profile, then roles, then common, then the end.
+    expect(steps.map(s => s.section)).toEqual([
+      'profile', 'roles', 'roles', 'roles', ...Array(steps.length - 5).fill('common'), 'end',
+    ]);
+    // Only areas they hold: nothing for the directory, say.
+    expect(steps.map(s => s.id)).not.toContain('role-directory');
+  });
+
+  test('an admin gets the admin pages and one step for everything else, not a stop per area', () => {
+    const steps = tourStepsFor({ ...MEMBER, role: 'admin' });
+    const roles = steps.filter(s => s.section === 'roles');
+    expect(roles.map(s => s.id)).toEqual(['role-admin-access', 'role-admin-tour', 'role-admin-areas']);
+    expect(roles[2].body[0]).toContain(AREAS[0].label);
   });
 
   test('every step id is one the server accepts, and none repeats', () => {
-    const ids = TOUR_STEPS.map(s => s.id);
-    for (const id of ids) expect(id).toMatch(/^[a-z][a-z-]{0,39}$/);
-    expect(new Set(ids).size).toBe(ids.length);
+    const everyone = [
+      ...tourStepsFor(MEMBER),
+      ...tourStepsFor({ ...MEMBER, areas: AREAS.map(a => a.id) }),
+      ...tourStepsFor({ ...MEMBER, role: 'admin' }),
+    ];
+    for (const s of everyone) expect(s.id).toMatch(/^[a-z][a-z-]{0,39}$/);
+    const holdsAll = tourStepsFor({ ...MEMBER, areas: AREAS.map(a => a.id) }).map(s => s.id);
+    expect(new Set(holdsAll).size).toBe(holdsAll.length);
+    // Every area has a stop.
+    const covered = tourStepsFor({ ...MEMBER, areas: AREAS.map(a => a.id) }).filter(s => s.section === 'roles').flatMap(s => s.body).join(' ');
+    for (const a of AREAS) expect(covered).toContain(a.label);
     expect(stepTitle('profile')).toBe('Start with your profile');
+    expect(stepTitle('role-bulletin')).toBe('Role: Weekly Newsletter');
     expect(stepTitle('gone')).toBe('gone');
   });
 
@@ -63,7 +91,7 @@ describe('the steps', () => {
 describe('WelcomeTour', () => {
   test('offers the tour when the server says it is due, and Not now puts it off', async () => {
     const fetchMock = mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} />);
+    render(<WelcomeTour user={MEMBER} goTo={vi.fn()} />);
     expect(await screen.findByRole('dialog', { name: 'Welcome to the member portal' })).toBeInTheDocument();
     await waitFor(() => expect(posts(fetchMock, '/prompt')).toHaveLength(1));
 
@@ -74,7 +102,7 @@ describe('WelcomeTour', () => {
 
   test('No thanks turns it down', async () => {
     const fetchMock = mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} />);
+    render(<WelcomeTour user={MEMBER} goTo={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'No thanks' }));
     expect(posts(fetchMock, '/decline')).toHaveLength(1);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -82,8 +110,8 @@ describe('WelcomeTour', () => {
 
   test('nothing is asked or offered for an admin viewing as a member, or for a pending account', async () => {
     const fetchMock = mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
-    render(<WelcomeTour user={MEMBER} impersonatedBy={{ id: 1, name: 'Admin' }} groups={[]} goTo={vi.fn()} />);
-    render(<WelcomeTour user={{ ...MEMBER, role: 'pending' }} groups={[]} goTo={vi.fn()} />);
+    render(<WelcomeTour user={MEMBER} impersonatedBy={{ id: 1, name: 'Admin' }} goTo={vi.fn()} />);
+    render(<WelcomeTour user={{ ...MEMBER, role: 'pending' }} goTo={vi.fn()} />);
     await act(async () => {});
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -91,7 +119,7 @@ describe('WelcomeTour', () => {
 
   test('nothing is offered when the server has nothing to say', async () => {
     mockTour(undefined);
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} />);
+    render(<WelcomeTour user={MEMBER} goTo={vi.fn()} />);
     await act(async () => {});
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -99,8 +127,8 @@ describe('WelcomeTour', () => {
   test('walks from the profile through the site to How It Works, telling the server each step', async () => {
     const fetchMock = mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
     const goTo = vi.fn();
-    const steps = tourStepsFor([]);
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={goTo} />);
+    const steps = tourStepsFor(MEMBER);
+    render(<WelcomeTour user={MEMBER} goTo={goTo} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start the tour' }));
 
     expect(await screen.findByRole('heading', { name: 'Start with your profile' })).toBeInTheDocument();
@@ -131,7 +159,7 @@ describe('WelcomeTour', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       const fetchMock = mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
-      render(<WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} />);
+      render(<WelcomeTour user={MEMBER} goTo={vi.fn()} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Start the tour' }));
       await screen.findByRole('heading', { name: 'Start with your profile' });
 
@@ -153,9 +181,33 @@ describe('WelcomeTour', () => {
     }
   });
 
+  test('shows a checkpoint timeline of the parts of the tour, and reached steps can be opened from it', async () => {
+    mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
+    const goTo = vi.fn();
+    render(<WelcomeTour user={{ ...MEMBER, areas: ['bulletin'] }} goTo={goTo} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start the tour' }));
+    const timeline = await screen.findByRole('navigation', { name: 'Tour checkpoints' });
+    for (const part of ['Your profile', 'Your roles', 'Around the site', 'Take it again']) {
+      expect(timeline).toHaveTextContent(part);
+    }
+    expect(screen.getByRole('button', { name: 'Start with your profile (you are here)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Announcements (not reached yet)' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('heading', { name: 'You look after: Weekly Newsletter' })).toBeInTheDocument();
+    expect(goTo).toHaveBeenLastCalledWith('bulletin');
+    expect(timeline).toHaveTextContent('✓ Your profile');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start with your profile' }));
+    expect(screen.getByRole('heading', { name: 'Start with your profile' })).toBeInTheDocument();
+    expect(goTo).toHaveBeenLastCalledWith('profile');
+    // Still reached, so it can be opened again.
+    expect(screen.getByRole('button', { name: 'You look after: Weekly Newsletter' })).toBeEnabled();
+  });
+
   test('outlines what the step is about', async () => {
     mockTour({ counted: true, status: 'due', autoStart: 'welcome', resume: null });
-    render(<><div data-tour="profile-self">Me</div><WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} /></>);
+    render(<><div data-tour="profile-self">Me</div><WelcomeTour user={MEMBER} goTo={vi.fn()} /></>);
     fireEvent.click(await screen.findByRole('button', { name: 'Start the tour' }));
     await screen.findByRole('heading', { name: 'Start with your profile' });
     await waitFor(() => expect(screen.getByText('Me')).toHaveClass('tour-highlight'));
@@ -166,7 +218,7 @@ describe('WelcomeTour', () => {
   test('offers to carry on with a tour left partway, where it stopped', async () => {
     const fetchMock = mockTour({ counted: true, status: 'started', autoStart: 'resume', resume: { runId: 9, step: 'directory', index: 6, stepsTotal: 12 } });
     const goTo = vi.fn();
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={goTo} />);
+    render(<WelcomeTour user={MEMBER} goTo={goTo} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Carry on' }));
     expect(posts(fetchMock, '/runs/9/resume')).toHaveLength(1);
     expect(goTo).toHaveBeenLastCalledWith('directory');
@@ -175,7 +227,7 @@ describe('WelcomeTour', () => {
 
   test('ending a tour left partway records it as ended', async () => {
     const fetchMock = mockTour({ counted: true, status: 'started', autoStart: 'resume', resume: { runId: 9, step: 'groups', index: 7, stepsTotal: 12 } });
-    render(<WelcomeTour user={MEMBER} groups={[]} goTo={vi.fn()} />);
+    render(<WelcomeTour user={MEMBER} goTo={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'End the tour' }));
     expect(posts(fetchMock, '/runs/9/finish')[0]).toMatchObject({ outcome: 'ended-early', step: 'groups' });
   });
@@ -183,11 +235,11 @@ describe('WelcomeTour', () => {
   test('taking it again from the menu starts it there', async () => {
     const fetchMock = mockTour({ counted: true, status: 'completed', autoStart: null, resume: null });
     const goTo = vi.fn();
-    const { rerender } = render(<WelcomeTour user={MEMBER} groups={[]} goTo={goTo} request={null} />);
+    const { rerender } = render(<WelcomeTour user={MEMBER} goTo={goTo} request={null} />);
     await act(async () => {});
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    rerender(<WelcomeTour user={MEMBER} groups={[]} goTo={goTo} request={{ source: 'menu', at: 1 }} />);
+    rerender(<WelcomeTour user={MEMBER} goTo={goTo} request={{ source: 'menu', at: 1 }} />);
     expect(await screen.findByRole('heading', { name: 'Start with your profile' })).toBeInTheDocument();
     expect(posts(fetchMock, '/runs')[0]).toMatchObject({ source: 'menu' });
   });
