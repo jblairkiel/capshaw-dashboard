@@ -54,6 +54,7 @@ const { requireSiteAuth, limitPending } = require('./middleware/auth');
 const { applyImpersonation }     = require('./middleware/impersonation');
 const { noteVisits }             = require('./lib/portalUsage');
 const usageRoutes                = require('./routes/usage');
+const tourRoutes                 = require('./routes/tour');
 const reportRoutes               = require('./routes/reports');
 const { requireTrustedOrigin }   = require('./middleware/csrf');
 const rateLimit                  = require('express-rate-limit');
@@ -174,6 +175,7 @@ function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/welcome', welcomeRoutes);
+  app.use('/api/tour',    tourRoutes);
   app.use('/api/scraper', scraperRoutes);
   app.use('/api/members', scraperRoutes);
   app.use('/api/documents',    documentRoutes);

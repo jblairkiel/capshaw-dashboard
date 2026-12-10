@@ -22,8 +22,8 @@ const PAGE_LABELS = {
   'how-it-works': 'How It Works', inbox: 'My Inbox', leadership: 'Elders & Deacons', livestreams: 'Livestreams',
   'mail-delivery': 'Email Delivery', 'mail-groups': 'Email Groups', 'member-attendance': 'Member Attendance',
   'member-match': 'Member Match', profile: 'My Household & Preferences', 'record-keeping': 'Record Keeping',
-  rotations: 'Rotations', 'service-roster': 'Service Roster', signups: 'Sign-Ups', upcoming: 'Upcoming Service',
-  users: 'Members & Access', visitors: 'Guests',
+  rotations: 'Rotations', 'service-roster': 'Service Roster', signups: 'Sign-Ups', 'tour-report': 'Welcome Tour',
+  upcoming: 'Upcoming Service', users: 'Members & Access', visitors: 'Guests',
 };
 const labelOf = page => PAGE_LABELS[page] || page.replace(/-/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const PAGE_ID = /^[a-z][a-z-]{0,39}$/;

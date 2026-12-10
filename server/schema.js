@@ -1801,6 +1801,87 @@ function initSchema(db) {
     );
   `);
 
+  // ── Welcome tour ────────────────────────────────────────────────────────────
+  // The guided tour a member is offered the first time they open the portal
+  // after an admin approves them (lib/memberTour.js), and how each run of it
+  // went, for Admin → Welcome Tour. Only that the tour was taken and how far
+  // and how long — nothing anybody typed on the pages it visits.
+  //
+  //   member_tour        one row per account: where their first tour stands
+  //   member_tour_runs   each time somebody takes the tour, first or again
+  //   member_tour_steps  each step of a run: when it was reached, how long it
+  //                      was looked at, and how many times it was opened
+  const tourExisted = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'member_tour'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS member_tour (
+      user_id           INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      -- due | postponed | started | completed | ended | declined | not-needed
+      status            TEXT    NOT NULL DEFAULT 'due',
+      created_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      first_prompted_at TEXT,
+      last_prompted_at  TEXT,
+      prompts           INTEGER NOT NULL DEFAULT 0,
+      postponed_at      TEXT,
+      postpones         INTEGER NOT NULL DEFAULT 0,
+      declined_at       TEXT,
+      -- The run their standing follows: their first, or the one started after
+      -- an admin offered the tour again.
+      run_id            INTEGER,
+      -- An admin's "offer it again": who and when, so the report can say why.
+      reset_at          TEXT,
+      reset_by          INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS member_tour_runs (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind            TEXT    NOT NULL,             -- first | again
+      source          TEXT    NOT NULL,             -- first-sign-in | how-it-works | menu
+      device          TEXT    NOT NULL DEFAULT '',  -- phone | tablet | computer
+      screen_width    INTEGER,
+      steps_total     INTEGER NOT NULL DEFAULT 0,
+      started_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      last_seen_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+      ended_at        TEXT,
+      outcome         TEXT,                         -- completed | ended-early; empty while open
+      last_step       TEXT    NOT NULL DEFAULT '',
+      last_index      INTEGER NOT NULL DEFAULT 0,
+      furthest_index  INTEGER NOT NULL DEFAULT 0,
+      active_seconds  INTEGER NOT NULL DEFAULT 0,
+      back_presses    INTEGER NOT NULL DEFAULT 0,
+      resumes         INTEGER NOT NULL DEFAULT 0,
+      -- The profile checklist (lib/memberTour.js) when the run began and ended.
+      profile_before  TEXT    NOT NULL DEFAULT '',
+      profile_after   TEXT    NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_member_tour_runs_user ON member_tour_runs(user_id);
+
+    CREATE TABLE IF NOT EXISTS member_tour_steps (
+      run_id          INTEGER NOT NULL REFERENCES member_tour_runs(id) ON DELETE CASCADE,
+      step            TEXT    NOT NULL,
+      step_index      INTEGER NOT NULL,
+      first_seen_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      active_seconds  INTEGER NOT NULL DEFAULT 0,
+      views           INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (run_id, step)
+    );
+  `);
+  // The tour is for people seeing the portal for the first time. Anybody
+  // already using it when the tour arrived is not offered it on their own: they
+  // have opened a page as a member, or signed in since being approved (or were
+  // approved before approvals were dated, and have signed in). An admin can
+  // still offer it to any of them from Admin → Welcome Tour.
+  if (!tourExisted) {
+    db.exec(`
+      INSERT OR IGNORE INTO member_tour (user_id, status)
+      SELECT u.id, 'not-needed' FROM users u
+       WHERE u.role <> 'pending'
+         AND (EXISTS (SELECT 1 FROM portal_visits v WHERE v.user_id = u.id)
+              OR (u.last_login IS NOT NULL AND (u.approved_at IS NULL OR u.last_login > u.approved_at)))
+    `);
+  }
+
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');
   const hasSet = db.prepare('SELECT 1 FROM memory_sets WHERE slug = ?');

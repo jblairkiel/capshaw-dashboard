@@ -115,7 +115,7 @@ function Contents({ sections }) {
   );
 }
 
-export default function HowItWorksView() {
+export default function HowItWorksView({ onTakeTour }) {
   const [data, setData]   = useState(null);
   const [error, setError] = useState('');
 
@@ -132,12 +132,20 @@ export default function HowItWorksView() {
             What the portal does, where to find it, and who can change what.
           </p>
         </div>
-        {data && (
-          <a href="/api/how-it-works/pdf" download
-            className="shrink-0 px-3 py-1.5 text-sm rounded-lg border border-church-navy text-church-navy hover:bg-church-cream">
-            Download PDF
-          </a>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {onTakeTour && (
+            <button onClick={onTakeTour} data-tour="replay-tour"
+              className="px-3 py-1.5 text-sm rounded-lg bg-church-navy text-white hover:bg-church-navy/90">
+              Take the tour
+            </button>
+          )}
+          {data && (
+            <a href="/api/how-it-works/pdf" download
+              className="px-3 py-1.5 text-sm rounded-lg border border-church-navy text-church-navy hover:bg-church-cream">
+              Download PDF
+            </a>
+          )}
+        </div>
       </div>
 
       {error && <div className="card text-sm text-red-600">{error}</div>}
