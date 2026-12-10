@@ -32,6 +32,11 @@
   }
 }
 
+/* The welcome tour outlines what a step is about (components/WelcomeTour.jsx). */
+.tour-highlight {
+  @apply outline outline-[3px] outline-offset-4 outline-church-gold rounded-xl;
+}
+
 /* Hide scrollbar while keeping scroll behavior */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

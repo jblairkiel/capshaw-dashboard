@@ -39,6 +39,8 @@ import CommunionPrepView from './components/CommunionPrepView';
 import RotationsView from './components/RotationsView';
 import SignupsView from './components/SignupsView';
 import MyWeekView from './components/MyWeekView';
+import WelcomeTour from './components/WelcomeTour';
+import TourReportView from './components/TourReportView';
 import { isAdmin, hasArea } from './lib/roles';
 
 const API = '/api/members';
@@ -127,6 +129,7 @@ const ADMIN_ITEMS = [
   { id: 'database',       label: 'Church Records' },
   { id: 'action-history', label: 'Action History' },
   { id: 'bug-reports',    label: 'Bug Reports' },
+  { id: 'tour-report',    label: 'Welcome Tour' },
 ];
 
 function officeGroupsFor(user) {
@@ -212,7 +215,7 @@ const STANDALONE_TABS = new Set([
   'directory', 'profile', 'inbox', 'mail-groups', 'emails', 'record-keeping', 'livestreams',
   'visitors', 'leadership', 'action-history','service-roster', 'bulletin',
   'groups', 'bug-reports', 'how-it-works', 'member-match', 'contributions', 'member-attendance', 'mail-delivery',
-  'communion-prep', 'signups', 'rotations', 'my-week',
+  'communion-prep', 'signups', 'rotations', 'my-week', 'tour-report',
 ]);
 
 // ─── Nav dropdown ──────────────────────────────────────────────────────────────
@@ -306,6 +309,9 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
     if (rotation) setRotationFocus(rotation);
   }, [goTo]);
   const [siteData,    setSiteData]    = useState(null);
+  // The welcome tour, when somebody asks to take it from the menu or How It Works.
+  const [tourRequest, setTourRequest] = useState(null);
+  const takeTour = useCallback(source => setTourRequest({ source, at: Date.now() }), []);
 
   // Which pages members open, counted for the weekly reports. Never waited
   // on, and an admin viewing as somebody else is not counted as them.
@@ -376,11 +382,11 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {/* The bell opens whatever it mentions, which is why the header needs
           to be able to change the tab. */}
-      <Header user={user} onLogout={onLogout} onGoToPage={goTo} />
+      <Header user={user} onLogout={onLogout} onGoToPage={goTo} onTakeTour={() => takeTour('menu')} />
 
       {/* Nav */}
       <div className="bg-church-navy shadow-md sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto flex items-center">
+        <div className="max-w-6xl mx-auto flex items-center" data-tour="nav">
           {/* Phones and upright tablets: one folder menu. From 1024px, with room for every menu beside Refresh: the full dropdown row. */}
           <div className="flex lg:hidden flex-1 min-w-0">
             <MobileNav groups={GROUPS} activeTab={activeTab} onSelect={goTo} />
@@ -581,7 +587,12 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {!updating && activeTab === 'how-it-works' && user && (
         <main className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
-          <HowItWorksView />
+          <HowItWorksView onTakeTour={() => takeTour('how-it-works')} />
+        </main>
+      )}
+      {!updating && activeTab === 'tour-report' && admin && (
+        <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
+          <TourReportView />
         </main>
       )}
       {!updating && activeTab === 'mail-delivery' && admin && (
@@ -657,6 +668,8 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           Report a problem
         </button>
       </footer>
+
+      <WelcomeTour user={user} impersonatedBy={impersonatedBy} goTo={goTo} request={tourRequest} />
 
       {reportingBug && (
         <BugReportDialog

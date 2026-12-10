@@ -402,13 +402,15 @@ export default function MyProfileView({ user }) {
         onSaved={handleHousehold}
       />
 
-      <PersonCard
-        person={data.person}
-        isSelf
-        canEdit={canEdit}
-        onSaved={handleSaved}
-        defaultOpen
-      />
+      <div data-tour="profile-self">
+        <PersonCard
+          person={data.person}
+          isSelf
+          canEdit={canEdit}
+          onSaved={handleSaved}
+          defaultOpen
+        />
+      </div>
 
       {others.length > 0 && (
         <>
