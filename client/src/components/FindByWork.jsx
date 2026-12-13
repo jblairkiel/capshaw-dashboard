@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import PersonPhoto from './PersonPhoto';
 import TitlePicker from './TitlePicker';
+import WorkCategoryManager from './WorkCategoryManager';
 import { telHref } from '../lib/phone';
 import { STUDENT_LEVELS } from '../lib/work';
 
 // Find by work: the directory page's second view. One box finds people by job,
 // field, major or workplace, nearest first in three bands (same work, same line
 // of work, related fields); with nothing typed it lists the 23 fields and the
-// students, with how many people are in each. The server does the matching and
+// students, with how many people are in each, and any category members added
+// that somebody is in. The server does the matching and
 // keeps a child's hidden school out (GET /api/work/find).
 //
 // `query` is what to look for: { q }, { code, label }, { field }, { students };
@@ -16,7 +18,8 @@ import { STUDENT_LEVELS } from '../lib/work';
 // a "Clear filters" button that puts all of it back.
 //
 // Whoever looks after the directory also gets a download: what is on screen,
-// or with nothing picked, everybody by field (GET /api/work/export).
+// or with nothing picked, everybody by field (GET /api/work/export), and the
+// Categories card for moving anybody's occupation to another category.
 
 const STATUS_CHIPS = [
   { id: '',        label: 'Everyone' },
@@ -79,24 +82,38 @@ function Results({ result }) {
   );
 }
 
+function FieldButton({ f, onPick }) {
+  return (
+    <button type="button" onClick={() => onPick({ field: f.id, label: f.name })}
+      disabled={!f.count}
+      className="flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 text-sm text-left hover:border-church-gold/50 disabled:opacity-50 disabled:hover:border-gray-100">
+      <span className="text-gray-700">{f.name}</span>
+      <span className="text-xs text-gray-400">{f.count}</span>
+    </button>
+  );
+}
+
 function FieldList({ fields, onPick }) {
   if (!fields) return null;
   const studentTotal = Object.values(fields.students).reduce((a, b) => a + b, 0);
+  const builtIn = fields.fields.filter(f => !f.custom);
+  const added   = fields.fields.filter(f => f.custom);
   return (
     <div className="space-y-4">
       <p className="text-xs text-gray-400">
         {fields.filled} of {fields.total} people have added their work or school.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
-        {fields.fields.map(f => (
-          <button key={f.id} type="button" onClick={() => onPick({ field: f.id, label: f.name })}
-            disabled={!f.count}
-            className="flex items-center justify-between px-3 py-2 rounded-lg border border-gray-100 text-sm text-left hover:border-church-gold/50 disabled:opacity-50 disabled:hover:border-gray-100">
-            <span className="text-gray-700">{f.name}</span>
-            <span className="text-xs text-gray-400">{f.count}</span>
-          </button>
-        ))}
+        {builtIn.map(f => <FieldButton key={f.id} f={f} onPick={onPick} />)}
       </div>
+      {added.length > 0 && (
+        <div>
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Added by members</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+            {added.map(f => <FieldButton key={f.id} f={f} onPick={onPick} />)}
+          </div>
+        </div>
+      )}
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Students ({studentTotal})</h4>
         <div className="flex flex-wrap gap-1.5">
@@ -327,6 +344,7 @@ export default function FindByWork({ query, onQuery, canKeep = false }) {
         )}
       </div>
 
+      {canKeep && <WorkCategoryManager />}
       {canKeep && <KeeperTools />}
 
       {fields?.sources?.onet?.release && (

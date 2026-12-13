@@ -1,8 +1,9 @@
 // ─── /api/work — Work & School ───────────────────────────────────────────────
 //
 // The picker suggestions, the directory card lines and the Find by work lookup,
-// for any approved member; and the directory keeper's tools: typed titles,
-// local terms and the members-by-field download. Saving one person's details
+// for any approved member, who can also add a category; and the directory
+// keeper's tools: typed titles, local terms, sorting occupations into
+// categories and the members-by-field download. Saving one person's details
 // is on the profile API (PUT /api/profile/person/:id/work), beside their other
 // details.
 // See lib/personWork.js and lib/workReference.js.
@@ -14,6 +15,7 @@ const { requireApproved, requireArea, holdsArea } = require('../middleware/auth'
 const actionLog = require('../lib/actionLog');
 const ref  = require('../lib/workReference');
 const work = require('../lib/personWork');
+const categories = require('../lib/workCategories');
 const { writeWorkbook } = require('../lib/xlsxWriter');
 
 const viewerOf = req => ({ directory_id: req.user.directory_id, keeper: holdsArea(req.user, 'directory') });
@@ -54,9 +56,94 @@ router.get('/find', requireApproved, (req, res) => {
   res.json({ success: true, ...result });
 });
 
+// ─── Categories ───────────────────────────────────────────────────────────────
+
+// GET /api/work/categories — every category, for the pickers.
+router.get('/categories', requireApproved, (req, res) => {
+  res.json({ success: true, categories: categories.all().map(({ id, name, custom }) => ({ id, name, custom })) });
+});
+
+// POST /api/work/categories { name, force } — any approved member adds one.
+// Answers { category } (made, or the one already by that name) or
+// { similar } when a near spelling is there and force was not sent.
+router.post('/categories', requireApproved, (req, res) => {
+  const result = categories.create(str(req.body?.name), req.user.id, { force: req.body?.force === true });
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  if (result.created) {
+    actionLog.record(req.user, {
+      area: 'directory', action: 'create', entity: 'work category',
+      summary: `Added the work category "${result.category.name}"`,
+    });
+  }
+  res.json({
+    success: true,
+    ...(result.similar ? { similar: result.similar } : { category: result.category, existing: !!result.existing }),
+    categories: categories.all().map(({ id, name, custom }) => ({ id, name, custom })),
+  });
+});
+
 // ─── Keeper tools ─────────────────────────────────────────────────────────────
 
 const keeper = requireArea('directory');
+
+const boardReply = (res, extra = {}) => res.json({ success: true, ...extra, ...categories.board() });
+const plural = n => `${n} ${n === 1 ? 'occupation' : 'occupations'}`;
+
+// GET /api/work/categories/board — every category with the occupations in it.
+router.get('/categories/board', keeper, (req, res) => boardReply(res));
+
+// POST /api/work/categories/move { items: [{ directory_id, slot }], category }
+// — category '' puts them back to going by the job.
+router.post('/categories/move', keeper, (req, res) => {
+  const result = categories.assign(req.body?.items, str(req.body?.category), req.user.id);
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  if (result.moved.length) {
+    const who = result.moved.slice(0, 5).map(m => `${m.name} (${m.title})`).join(', ');
+    const more = result.moved.length > 5 ? ` and ${result.moved.length - 5} more` : '';
+    actionLog.record(req.user, {
+      area: 'directory', action: 'update', entity: 'work category',
+      summary: result.category
+        ? `Moved ${who}${more} to the work category "${result.category}"`
+        : `Put ${who}${more} back in the category their job gives`,
+    });
+  }
+  boardReply(res, { moved: result.moved.length });
+});
+
+// PUT /api/work/categories/:id { name } — rename one a member added.
+router.put('/categories/:id', keeper, (req, res) => {
+  const result = categories.rename(req.params.id, str(req.body?.name));
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  actionLog.record(req.user, {
+    area: 'directory', action: 'update', entity: 'work category',
+    summary: `Renamed the work category "${result.from}" to "${result.name}"`,
+  });
+  boardReply(res);
+});
+
+// POST /api/work/categories/:id/merge { into } — move everybody in it to
+// another category and remove it.
+router.post('/categories/:id/merge', keeper, (req, res) => {
+  const result = categories.merge(req.params.id, str(req.body?.into), req.user.id);
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  actionLog.record(req.user, {
+    area: 'directory', action: 'update', entity: 'work category',
+    summary: `Merged the work category "${result.from}" into "${result.into}" (${plural(result.changed)})`,
+  });
+  boardReply(res);
+});
+
+// DELETE /api/work/categories/:id — remove one a member added; its
+// occupations go back to the category their job gives.
+router.delete('/categories/:id', keeper, (req, res) => {
+  const result = categories.remove(req.params.id, req.user.id);
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  actionLog.record(req.user, {
+    area: 'directory', action: 'delete', entity: 'work category',
+    summary: `Removed the work category "${result.name}" (${plural(result.changed)} moved back)`,
+  });
+  boardReply(res);
+});
 
 // A file name a download can carry: letters, digits and a few marks.
 const fileSafe = s => String(s).replace(/[^A-Za-z0-9 &().,'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);

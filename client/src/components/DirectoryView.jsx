@@ -339,8 +339,10 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
 
   // A tapped card line: the same occupation, or for a student their kind of
   // school, or the words of a job typed with no match.
-  function findWork({ code, title, student }) {
+  function findWork({ code, title, student, field, field_name }) {
     if (code) setWorkQuery({ code });
+    // A typed job somebody put in a category opens that category.
+    else if (title && field) setWorkQuery({ field, label: field_name });
     else if (title) setWorkQuery({ q: title });
     else if (student) setWorkQuery({ students: student });
     else return;
