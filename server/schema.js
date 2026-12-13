@@ -1799,7 +1799,22 @@ function initSchema(db) {
       added_at   TEXT    NOT NULL DEFAULT (datetime('now')),
       UNIQUE (term COLLATE NOCASE, code)
     );
+
+    -- Categories members added for their work, beside the 23 fields that come
+    -- with the job list (lib/workCategories.js). Referred to as "c" and the id.
+    CREATE TABLE IF NOT EXISTS work_categories (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT    NOT NULL,
+      created_by INTEGER,  -- users.id
+      created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (name COLLATE NOCASE)
+    );
   `);
+
+  // The category each occupation was put in by hand: a field id ("29"), a
+  // member-added category ("c4"), or empty to go by the job's code.
+  addColumn('person_work', 'occupation_category', "TEXT NOT NULL DEFAULT ''");
+  addColumn('person_work', 'second_category',     "TEXT NOT NULL DEFAULT ''");
 
   // ── Welcome tour ────────────────────────────────────────────────────────────
   // The guided tour a member is offered the first time they open the portal

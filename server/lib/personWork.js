@@ -16,9 +16,14 @@
 //
 // The occupation and major lists come from lib/workReference.js. A title that
 // is not on them is kept as typed, with no code.
+//
+// Each occupation sits in a category (lib/workCategories.js): its code's field
+// unless one was picked for it by hand, by the person or by whoever looks after
+// the directory (occupation_category, second_category).
 
 const db  = require('../db');
 const ref = require('./workReference');
+const categories = require('./workCategories');
 const { sameHousehold } = require('./people');
 
 const STUDENT_LEVELS = ['k12', 'college', 'graduate', 'trade'];
@@ -38,8 +43,8 @@ const GRADES = ['PK', 'K', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '1
 const MAX_TEXT = 120;
 
 const EMPTY = Object.freeze({
-  occupation_title: '', occupation_code: '', employer: '',
-  second_title: '', second_code: '',
+  occupation_title: '', occupation_code: '', occupation_category: '', employer: '',
+  second_title: '', second_code: '', second_category: '',
   retired: false, stay_at_home: false,
   student_level: '', grade: '', major_title: '', major_code: '',
   school: '', show_school: false,
@@ -65,9 +70,11 @@ function fromRow(row) {
   return {
     occupation_title: row.occupation_title,
     occupation_code:  row.occupation_code,
+    occupation_category: row.occupation_category || '',
     employer:         row.employer,
     second_title:     row.second_title,
     second_code:      row.second_code,
+    second_category:  row.second_category || '',
     retired:          !!row.retired,
     stay_at_home:     !!row.stay_at_home,
     student_level:    row.student_level,
@@ -119,12 +126,27 @@ function normalize(body) {
     work[codeKey] = code;
   }
 
+  // A category picked by hand. Picking the field the code already gives is
+  // the same as leaving it to the code, so a later change of job moves it too.
+  const known = categories.index();
+  for (const [titleKey, codeKey, catKey] of [
+    ['occupation_title', 'occupation_code', 'occupation_category'],
+    ['second_title', 'second_code', 'second_category'],
+  ]) {
+    const cat = text(b[catKey]);
+    if (!cat || !work[titleKey]) continue;
+    if (!known.has(cat)) return { error: 'That category is not there any more. Pick another.' };
+    work[catKey] = cat === ref.fieldIdOf(work[codeKey]) ? '' : cat;
+  }
+
   // A second occupation with no first moves up.
   if (!work.occupation_title && work.second_title) {
-    work.occupation_title = work.second_title;
-    work.occupation_code  = work.second_code;
-    work.second_title = '';
-    work.second_code  = '';
+    work.occupation_title    = work.second_title;
+    work.occupation_code     = work.second_code;
+    work.occupation_category = work.second_category;
+    work.second_title    = '';
+    work.second_code     = '';
+    work.second_category = '';
   }
 
   const level = text(b.student_level);
@@ -162,17 +184,21 @@ function save(directoryId, work, userId) {
   }
   db.prepare(`
     INSERT INTO person_work (
-      directory_id, occupation_title, occupation_code, employer, second_title, second_code,
+      directory_id, occupation_title, occupation_code, occupation_category, employer,
+      second_title, second_code, second_category,
       retired, stay_at_home, student_level, grade, major_title, major_code, school, show_school,
       updated_at, updated_by
     ) VALUES (
-      @directory_id, @occupation_title, @occupation_code, @employer, @second_title, @second_code,
+      @directory_id, @occupation_title, @occupation_code, @occupation_category, @employer,
+      @second_title, @second_code, @second_category,
       @retired, @stay_at_home, @student_level, @grade, @major_title, @major_code, @school, @show_school,
       datetime('now'), @updated_by
     )
     ON CONFLICT(directory_id) DO UPDATE SET
       occupation_title = excluded.occupation_title, occupation_code = excluded.occupation_code,
+      occupation_category = excluded.occupation_category,
       employer = excluded.employer, second_title = excluded.second_title, second_code = excluded.second_code,
+      second_category = excluded.second_category,
       retired = excluded.retired, stay_at_home = excluded.stay_at_home,
       student_level = excluded.student_level, grade = excluded.grade,
       major_title = excluded.major_title, major_code = excluded.major_code,
@@ -262,13 +288,16 @@ function selfOf(viewer) {
 // them, plus the field of their occupation so a tap can open the lookup there.
 function directoryLines(viewer) {
   const self = selfOf(viewer);
+  const idx = categories.index();
   const out = {};
   for (const { person, work } of everyone()) {
     const shown = visibleTo(work, accessFor(viewer, self, person));
+    const field = work.occupation_title ? categories.effective(work.occupation_code, work.occupation_category, idx) : '';
     out[person.id] = {
       line:  displayLine(shown),
       code:  work.occupation_code,
-      field: ref.fieldIdOf(work.occupation_code),
+      field,
+      field_name: idx.get(field) || '',
       title: work.occupation_title,
       student: work.student_level,
     };
@@ -286,21 +315,24 @@ function statusOf(work) {
 
 // Counts for the browse list: people per field (by either occupation), and
 // students per level.
+// The 23 fields are always listed; a category a member added only once
+// somebody is in it.
 function fieldCounts() {
-  const fields = new Map(ref.FIELDS.map(f => [f.id, new Set()]));
+  const list = categories.all();
+  const idx = new Map(list.map(c => [c.id, c.name]));
+  const fields = new Map(list.map(c => [c.id, new Set()]));
   const students = { k12: 0, college: 0, graduate: 0, trade: 0 };
   let other = 0;
   for (const { person, work } of everyone()) {
-    let placed = false;
-    for (const code of [work.occupation_code, work.second_code]) {
-      const id = ref.fieldIdOf(code);
-      if (fields.has(id)) { fields.get(id).add(person.id); placed = true; }
-    }
+    const cats = categoriesOf(work, idx);
+    for (const id of cats) fields.get(id).add(person.id);
     if (work.student_level) students[work.student_level] += 1;
-    if (!placed && work.occupation_title) other += 1;
+    if (!cats.length && work.occupation_title) other += 1;
   }
   return {
-    fields: ref.FIELDS.map(f => ({ ...f, count: fields.get(f.id).size })),
+    fields: list
+      .map(c => ({ id: c.id, name: c.name, custom: c.custom, count: fields.get(c.id).size }))
+      .filter(c => !c.custom || c.count),
     students,
     unmatched: other,
   };
@@ -320,7 +352,15 @@ function codesOf(work) {
   return [work.occupation_code, work.second_code].filter(Boolean);
 }
 
-function resultOf(person, work, viewer, self, why) {
+// The categories a person's occupations are in (none, one or two).
+function categoriesOf(work, idx) {
+  const out = [];
+  if (work.occupation_title) out.push(categories.effective(work.occupation_code, work.occupation_category, idx));
+  if (work.second_title)     out.push(categories.effective(work.second_code, work.second_category, idx));
+  return out.filter(Boolean);
+}
+
+function resultOf(person, work, viewer, self, why, idx) {
   const shown = visibleTo(work, accessFor(viewer, self, person));
   const face = person.own_photo || person.photo || '';
   return {
@@ -333,7 +373,7 @@ function resultOf(person, work, viewer, self, why) {
     status: statusOf(work),
     student_level: work.student_level,
     grade:  work.student_level === 'k12' ? work.grade : '',
-    field:  ref.fieldIdOf(work.occupation_code),
+    field:  work.occupation_title ? categories.effective(work.occupation_code, work.occupation_category, idx) : '',
     occupation: work.occupation_code ? (ref.occupation(db, work.occupation_code)?.title || '') : '',
     why,
     has_photo:        !!face,
@@ -362,14 +402,15 @@ function passesStatus(work, status) {
 // A field or student list is one band.
 function find(viewer, { code = '', q = '', field = '', students = '', status = '', includeRetired = true } = {}) {
   const self = selfOf(viewer);
+  const idx = categories.index();
   const people = everyone().filter(({ work }) =>
     passesStatus(work, status) && (includeRetired || !work.retired || status === 'retired'));
-  const pick = (list, why) => list.map(({ person, work }) => resultOf(person, work, viewer, self, why));
+  const pick = (list, why) => list.map(({ person, work }) => resultOf(person, work, viewer, self, why, idx));
 
   if (field) {
-    const name = ref.FIELDS.find(f => f.id === field)?.name;
+    const name = idx.get(field);
     if (!name) return { error: 'Unknown field' };
-    const list = people.filter(({ work }) => codesOf(work).some(c => ref.fieldIdOf(c) === field));
+    const list = people.filter(({ work }) => categoriesOf(work, idx).includes(field));
     return { title: name, bands: [{ id: 'field', label: name, people: pick(list, name) }] };
   }
 
@@ -506,15 +547,17 @@ function exportSheets(viewer, { code = '', q = '', field = '', students = '', st
 
   const people = all.filter(({ work }) =>
     passesStatus(work, status) && (includeRetired || !work.retired || status === 'retired'));
+  const list = categories.all();
+  const idx = new Map(list.map(c => [c.id, c.name]));
   const byField = [];
   const unplaced = [];
-  for (const f of ref.FIELDS) {
+  for (const f of list) {
     for (const entry of people) {
-      if (codesOf(entry.work).some(c => ref.fieldIdOf(c) === f.id)) byField.push(rowFor(f.name, entry));
+      if (categoriesOf(entry.work, idx).includes(f.id)) byField.push(rowFor(f.name, entry));
     }
   }
   for (const entry of people) {
-    const placed = codesOf(entry.work).some(c => ref.FIELDS.some(f => f.id === ref.fieldIdOf(c)));
+    const placed = categoriesOf(entry.work, idx).length > 0;
     const hasWork = entry.work.occupation_title || entry.work.second_title || entry.work.retired || entry.work.stay_at_home;
     if (!placed && hasWork) unplaced.push(rowFor(NO_FIELD, entry));
   }

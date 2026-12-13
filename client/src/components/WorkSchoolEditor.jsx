@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import TitlePicker from './TitlePicker';
+import CategoryPicker from './CategoryPicker';
 import { EMPTY_WORK, STUDENT_LEVELS, GRADES, gradeLabel, displayLine } from '../lib/work';
 
 // One person's Work & School: occupation (picked or typed), a Retired or Stay
 // at home tick (only one), an optional employer and second occupation, and for
 // a student a grade or a major. Shown on My Household for each person and in
 // the directory keeper's edit box. The preview line is what the directory card
-// will say. Saving sends the whole section to PUT /api/profile/person/:id/work.
+// will say. Each occupation has a category for Find by work: automatic from the
+// job, another one picked, or a new one the person adds. Saving sends the
+// whole section to PUT /api/profile/person/:id/work.
 
 const input = 'mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold disabled:bg-gray-50';
 const caption = 'text-xs font-medium text-gray-500 uppercase tracking-wide';
@@ -27,6 +30,16 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState('');
   const [done, setDone]     = useState(false);
+  const [categories, setCategories] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/work/categories', { credentials: 'include' })
+      .then(res => res.json())
+      .then(json => { if (!cancelled && json?.success) setCategories(json.categories); })
+      .catch(() => { /* the category pickers just stay hidden */ });
+    return () => { cancelled = true; };
+  }, []);
 
   // A save elsewhere (or a different person) starts the form again.
   const savedKey = JSON.stringify(person.work || {});
@@ -37,6 +50,15 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
   }, [person.id, savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = patch => { setForm(f => ({ ...f, ...patch })); setDone(false); };
+
+  // A different job picked from the list goes back to its own category.
+  const pickJob = (titleKey, codeKey, catKey) => v => {
+    setDone(false);
+    setForm(f => {
+      const changedJob = v.code && v.code !== f[codeKey];
+      return { ...f, [titleKey]: v.title, [codeKey]: v.code, ...(changedJob || !v.title ? { [catKey]: '' } : {}) };
+    });
+  };
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const prior = form.retired || form.stay_at_home;
   const student = !!form.student_level;
@@ -49,7 +71,7 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
       const res  = await fetch(`/api/profile/person/${person.id}/work`, {
         method: 'PUT', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(second ? form : { ...form, second_title: '', second_code: '' }),
+        body: JSON.stringify(second ? form : { ...form, second_title: '', second_code: '', second_category: '' }),
       });
       const json = await res.json().catch(() => ({}));
       if (!json.success) throw new Error(json.error || 'Could not save');
@@ -69,10 +91,22 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
       <TitlePicker
         label={prior ? 'Prior occupation' : 'Occupation'}
         value={{ title: form.occupation_title, code: form.occupation_code }}
-        onChange={v => set({ occupation_title: v.title, occupation_code: v.code })}
+        onChange={pickJob('occupation_title', 'occupation_code', 'occupation_category')}
         placeholder={form.stay_at_home ? 'Optional' : 'e.g. Registered Nurse, Electrician, Preacher'}
         disabled={disabled}
       />
+
+      {form.occupation_title && categories && (
+        <CategoryPicker
+          label="Category"
+          code={form.occupation_code}
+          value={form.occupation_category}
+          onChange={id => set({ occupation_category: id })}
+          categories={categories}
+          onCategories={setCategories}
+          disabled={disabled}
+        />
+      )}
 
       <div className="flex flex-wrap gap-4">
         <Tick label="Retired" checked={form.retired} disabled={disabled}
@@ -90,23 +124,36 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
       )}
 
       {second ? (
+        <>
         <div className="flex items-end gap-2">
           <div className="flex-1">
             <TitlePicker
               label="Second occupation"
               value={{ title: form.second_title, code: form.second_code }}
-              onChange={v => set({ second_title: v.title, second_code: v.code })}
+              onChange={pickJob('second_title', 'second_code', 'second_category')}
               placeholder="e.g. Cattle Farmer"
               disabled={disabled}
             />
           </div>
           {!disabled && (
             <button type="button" className="text-xs text-gray-400 hover:text-red-500 pb-2"
-              onClick={() => { setSecond(false); set({ second_title: '', second_code: '' }); }}>
+              onClick={() => { setSecond(false); set({ second_title: '', second_code: '', second_category: '' }); }}>
               Remove
             </button>
           )}
         </div>
+        {form.second_title && categories && (
+          <CategoryPicker
+            label="Second occupation's category"
+            code={form.second_code}
+            value={form.second_category}
+            onChange={id => set({ second_category: id })}
+            categories={categories}
+            onCategories={setCategories}
+            disabled={disabled}
+          />
+        )}
+        </>
       ) : (!disabled && (
         <button type="button" className="text-xs text-church-navy hover:underline" onClick={() => setSecond(true)}>
           + Add another occupation

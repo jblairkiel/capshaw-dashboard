@@ -19,8 +19,8 @@ const STUDENT_LABELS = {
 export const GRADES = ['PK', 'K', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
 export const EMPTY_WORK = Object.freeze({
-  occupation_title: '', occupation_code: '', employer: '',
-  second_title: '', second_code: '',
+  occupation_title: '', occupation_code: '', occupation_category: '', employer: '',
+  second_title: '', second_code: '', second_category: '',
   retired: false, stay_at_home: false,
   student_level: '', grade: '', major_title: '', major_code: '',
   school: '', show_school: false,

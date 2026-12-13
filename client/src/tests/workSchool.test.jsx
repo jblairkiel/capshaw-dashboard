@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import WorkSchoolEditor from '../components/WorkSchoolEditor';
 import FindByWork from '../components/FindByWork';
+import WorkCategoryManager from '../components/WorkCategoryManager';
 import DirectoryView from '../components/DirectoryView';
 import { displayLine, gradeLabel, EMPTY_WORK } from '../lib/work';
 
@@ -252,5 +253,111 @@ describe('the directory card line', () => {
     fireEvent.change(screen.getByPlaceholderText(/Search name/), { target: { value: 'electric' } });
     expect(screen.getByText('Ray Harris')).toBeInTheDocument();
     expect(screen.queryByText('Tom Nelson')).not.toBeInTheDocument();
+  });
+});
+
+// ─── Categories ──────────────────────────────────────────────────────────────
+
+const CATEGORIES = [
+  { id: '29', name: 'Healthcare', custom: false },
+  { id: 'c1', name: 'Homeschool Co-op', custom: true },
+];
+
+describe('picking a category', () => {
+  const PERSON = { id: 7, name: 'Ray Harris', work: { ...EMPTY_WORK, occupation_title: 'Registered Nurse', occupation_code: '29-1141.00' } };
+
+  test('starts automatic, adds a new one after "Did you mean", and saves it', async () => {
+    let list = [...CATEGORIES];
+    const fetchMock = vi.fn((url, opts = {}) => {
+      if (url === '/api/work/categories' && opts.method === 'POST') {
+        const body = JSON.parse(opts.body);
+        if (!body.force) return respond({ success: true, similar: { id: '29', name: 'Healthcare' }, categories: list });
+        list = [...list, { id: 'c2', name: body.name, custom: true }];
+        return respond({ success: true, category: { id: 'c2', name: body.name, custom: true }, existing: false, categories: list });
+      }
+      if (url === '/api/work/categories') return respond({ success: true, categories: list });
+      if (opts.method === 'PUT') {
+        const work = JSON.parse(opts.body);
+        return respond({ success: true, person: { ...PERSON, work } });
+      }
+      return respond({ success: false });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onSaved = vi.fn();
+    render(<WorkSchoolEditor person={PERSON} onSaved={onSaved} />);
+
+    const picker = await screen.findByLabelText('Category');
+    expect(within(picker).getByRole('option', { name: 'Automatic: Healthcare' })).toBeInTheDocument();
+    expect(within(picker).getByRole('option', { name: 'Homeschool Co-op' })).toBeInTheDocument();
+
+    fireEvent.change(picker, { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText('New category'), { target: { value: 'Helthcare' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText(/Did you mean “Healthcare”/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add “Helthcare” anyway' }));
+    await waitFor(() => expect(screen.getByLabelText('Category')).toHaveValue('c2'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save work & school' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const put = fetchMock.mock.calls.find(([, o]) => o?.method === 'PUT');
+    expect(JSON.parse(put[1].body)).toMatchObject({ occupation_title: 'Registered Nurse', occupation_category: 'c2' });
+  });
+
+  test('"Did you mean" can pick the one already there', async () => {
+    vi.stubGlobal('fetch', vi.fn((url, opts = {}) => (opts.method === 'POST'
+      ? respond({ success: true, similar: { id: '29', name: 'Healthcare' }, categories: CATEGORIES })
+      : respond({ success: true, categories: CATEGORIES }))));
+    render(<WorkSchoolEditor person={PERSON} />);
+    fireEvent.change(await screen.findByLabelText('Category'), { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText('New category'), { target: { value: 'Helthcare' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use “Healthcare”' }));
+    expect(screen.getByLabelText('Category')).toHaveValue('29');
+  });
+});
+
+describe('the keeper\'s Categories card', () => {
+  const BOARD = {
+    success: true,
+    categories: [
+      { id: '29', name: 'Healthcare', custom: false, count: 0, occupations: [] },
+      { id: 'c1', name: 'Homeschool Co-op', custom: true, created_by: 'Ray Harris', count: 0, occupations: [] },
+    ],
+    none: [{ directory_id: 5, name: 'Pat Nolan', slot: 'first', title: 'Lineman', by_hand: false, automatic: '' }],
+  };
+
+  test('ticks an occupation and moves it to a category', async () => {
+    const fetchMock = vi.fn((url, opts = {}) => {
+      if (url === '/api/work/categories/move') {
+        return respond({ ...BOARD, moved: 1, none: [], categories: [BOARD.categories[0], { ...BOARD.categories[1], count: 1, occupations: [{ ...BOARD.none[0], by_hand: true }] }] });
+      }
+      if (url === '/api/work/categories/board') return respond(BOARD);
+      return respond({ success: false, opts });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<WorkCategoryManager />);
+    fireEvent.click(screen.getByRole('button', { name: /^Categories/ }));
+
+    fireEvent.click(await screen.findByLabelText('Pat Nolan: Lineman'));
+    expect(screen.getByText('1 ticked')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'c1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+
+    expect(await screen.findByText('Moved 1 occupation.')).toBeInTheDocument();
+    const move = fetchMock.mock.calls.find(([u]) => u === '/api/work/categories/move');
+    expect(JSON.parse(move[1].body)).toEqual({ items: [{ directory_id: 5, slot: 'first' }], category: 'c1' });
+    expect(screen.getByText('0 ticked')).toBeInTheDocument();
+  });
+
+  test('a member\'s category can be merged; a built-in field cannot', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => respond(BOARD)));
+    render(<WorkCategoryManager />);
+    fireEvent.click(screen.getByRole('button', { name: /^Categories/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Homeschool Co-op/ }));
+    expect(screen.getByText(/Added by a member: Ray Harris/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merge' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove category' })).toBeInTheDocument();
+    // Healthcare has nobody in it and is built in, so it is not listed.
+    expect(screen.queryByRole('button', { name: /^Healthcare/ })).not.toBeInTheDocument();
   });
 });

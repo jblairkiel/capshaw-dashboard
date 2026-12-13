@@ -79,6 +79,7 @@ afterAll(() => {
 beforeEach(() => {
   db.prepare('DELETE FROM person_work').run();
   db.prepare('DELETE FROM work_local_terms').run();
+  db.prepare('DELETE FROM work_categories').run();
   db.prepare('DELETE FROM directory').run();
   db.prepare('DELETE FROM action_log').run();
   db.prepare('DELETE FROM users').run();
@@ -436,5 +437,172 @@ describe('GET /api/work/export', () => {
     await download('field=29');
     const row = db.prepare("SELECT summary FROM action_log ORDER BY id DESC LIMIT 1").get();
     expect(row.summary).toBe('Downloaded Healthcare (2 people)');
+  });
+});
+
+// ─── Categories ──────────────────────────────────────────────────────────────
+
+describe('work categories', () => {
+  const app = user => request(buildApp(user));
+  const addCategory = (user, name, force) => app(user).post('/api/work/categories').send({ name, force });
+
+  test('any approved member can add one, and it is live at once', async () => {
+    expect((await addCategory(PENDING, 'Homeschool Co-op')).status).toBe(403);
+    const res = await addCategory(MEMBER, '  Homeschool   Co-op ');
+    expect(res.status).toBe(200);
+    expect(res.body.category).toMatchObject({ name: 'Homeschool Co-op', custom: true });
+    expect(res.body.category.id).toMatch(/^c\d+$/);
+    const list = (await app(OUTSIDER).get('/api/work/categories')).body.categories;
+    expect(list).toHaveLength(ref.FIELDS.length + 1);
+    expect(list.at(-1)).toMatchObject({ name: 'Homeschool Co-op', custom: true });
+    const log = db.prepare('SELECT summary FROM action_log ORDER BY id DESC LIMIT 1').get();
+    expect(log.summary).toBe('Added the work category "Homeschool Co-op"');
+  });
+
+  test('the same name picks the one already there, a near spelling asks first', async () => {
+    const first = (await addCategory(MEMBER, 'Homeschool Co-ops')).body.category;
+    const again = await addCategory(OUTSIDER, 'homeschool co op');
+    expect(again.body).toMatchObject({ existing: true, category: { id: first.id } });
+    expect((await addCategory(MEMBER, 'Health care & Wellness')).body.category.name).toBe('Health care & Wellness');
+    expect((await addCategory(MEMBER, 'Health Care and Wellness')).body.existing).toBe(true);
+
+    // A built-in field counts too.
+    expect((await addCategory(MEMBER, 'healthcare')).body).toMatchObject({ existing: true, category: { id: '29' } });
+    const near = await addCategory(MEMBER, 'Helthcare');
+    expect(near.body.similar).toMatchObject({ id: '29', name: 'Healthcare' });
+    expect(near.body.category).toBeUndefined();
+    const forced = await addCategory(MEMBER, 'Helthcare', true);
+    expect(forced.body.category).toMatchObject({ name: 'Helthcare', custom: true });
+
+    expect((await addCategory(MEMBER, ' ')).status).toBe(400);
+    expect((await addCategory(MEMBER, '1234')).status).toBe(400);
+    expect((await addCategory(MEMBER, 'x'.repeat(41))).status).toBe(400);
+  });
+
+  test('an occupation saved in a category is found there', async () => {
+    const coop = (await addCategory(MEMBER, 'Homeschool Co-op')).body.category;
+    await put(MEMBER, MUM.id, { occupation_title: 'Co-op Teacher', stay_at_home: true, occupation_category: coop.id });
+    await put(MEMBER, DAD.id, { occupation_title: 'Registered Nurse', occupation_code: '29-1141.00', occupation_category: '29' });
+    await put(KEEPER, NEIGHBOUR.id, { occupation_title: 'Electrician', occupation_code: '47-2111.00', second_title: 'Co-op Tutor', second_category: coop.id });
+
+    expect(work.get(MUM.id).occupation_category).toBe(coop.id);
+    // Picking the field the job already gives is left to the job.
+    expect(work.get(DAD.id).occupation_category).toBe('');
+
+    const found = await app(OUTSIDER).get(`/api/work/find?field=${coop.id}`);
+    expect(found.body.title).toBe('Homeschool Co-op');
+    expect(found.body.bands[0].people.map(p => p.name)).toEqual(['Jo Harris', 'Pat Nolan']);
+
+    const fields = (await app(OUTSIDER).get('/api/work/fields')).body;
+    expect(fields.fields.find(f => f.id === coop.id)).toMatchObject({ count: 2, custom: true });
+    expect(fields.unmatched).toBe(0);
+
+    const lines = (await app(OUTSIDER).get('/api/work/directory')).body.lines;
+    expect(lines[MUM.id]).toMatchObject({ field: coop.id, field_name: 'Homeschool Co-op' });
+    expect(lines[DAD.id]).toMatchObject({ field: '29', field_name: 'Healthcare' });
+  });
+
+  test('a category nobody is in stays off the browse list', async () => {
+    await addCategory(MEMBER, 'Homeschool Co-op');
+    const fields = (await app(OUTSIDER).get('/api/work/fields')).body.fields;
+    expect(fields.some(f => f.custom)).toBe(false);
+    expect(fields).toHaveLength(ref.FIELDS.length);
+  });
+
+  test('a category that is not there is refused', async () => {
+    const res = await put(MEMBER, DAD.id, { occupation_title: 'Lineman', occupation_category: 'c999' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/not there any more/);
+  });
+
+  test('a new job picked from the list keeps a hand-picked category the person sends', async () => {
+    const coop = (await addCategory(MEMBER, 'Ministry Support')).body.category;
+    await put(MEMBER, DAD.id, { occupation_title: 'Preacher', occupation_code: '21-2011.00', occupation_category: coop.id });
+    expect(work.get(DAD.id)).toMatchObject({ occupation_code: '21-2011.00', occupation_category: coop.id });
+  });
+
+  test('only whoever looks after the directory sees the board and moves people', async () => {
+    expect((await app(MEMBER).get('/api/work/categories/board')).status).toBe(403);
+    expect((await app(MEMBER).post('/api/work/categories/move').send({ items: [], category: '29' })).status).toBe(403);
+  });
+
+  test('the keeper moves anybody\'s occupations and puts them back', async () => {
+    await put(MEMBER, DAD.id, { occupation_title: 'Lineman' });
+    await put(KEEPER, ENGINEER.id, { occupation_title: 'Electrical Engineer', occupation_code: '17-2071.00', second_title: 'Cattle Farmer', second_code: '45-2093.00' });
+
+    let board = (await app(KEEPER).get('/api/work/categories/board')).body;
+    expect(board.none.map(o => o.title)).toEqual(['Lineman']);
+    expect(board.categories.find(c => c.id === '17').occupations).toEqual([
+      expect.objectContaining({ name: 'Lee Grant', slot: 'first', title: 'Electrical Engineer', by_hand: false }),
+    ]);
+
+    const moved = await app(KEEPER).post('/api/work/categories/move').send({
+      items: [{ directory_id: DAD.id, slot: 'first' }, { directory_id: ENGINEER.id, slot: 'second' }, { directory_id: KID.id, slot: 'first' }],
+      category: '47',
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.body.moved).toBe(2);   // the child has no occupation to move
+    expect(moved.body.none).toEqual([]);
+    const trades = moved.body.categories.find(c => c.id === '47').occupations;
+    expect(trades.map(o => `${o.name}:${o.slot}`)).toEqual(['Lee Grant:second', 'Ray Harris:first']);
+    expect(trades.every(o => o.by_hand)).toBe(true);
+    expect(work.get(DAD.id).occupation_category).toBe('47');
+
+    const log = db.prepare('SELECT summary FROM action_log ORDER BY id DESC LIMIT 1').get();
+    expect(log.summary).toBe('Moved Ray Harris (Lineman), Lee Grant (Cattle Farmer) to the work category "Construction & Trades"');
+
+    const back = await app(KEEPER).post('/api/work/categories/move').send({
+      items: [{ directory_id: ENGINEER.id, slot: 'second' }], category: '',
+    });
+    expect(back.body.categories.find(c => c.id === '45').occupations.map(o => o.name)).toEqual(['Lee Grant']);
+    expect(work.get(ENGINEER.id).second_category).toBe('');
+
+    expect((await app(KEEPER).post('/api/work/categories/move').send({ items: [{ directory_id: DAD.id, slot: 'first' }], category: 'c999' })).status).toBe(400);
+    expect((await app(KEEPER).post('/api/work/categories/move').send({ items: [], category: '29' })).status).toBe(400);
+  });
+
+  test('renaming, merging and removing a member\'s category', async () => {
+    const coop  = (await addCategory(MEMBER, 'Homeschool Coop')).body.category;
+    const other = (await addCategory(MEMBER, 'Home Educators')).body.category;
+    await put(MEMBER, MUM.id, { occupation_title: 'Co-op Teacher', occupation_category: coop.id });
+    await put(KEEPER, NEIGHBOUR.id, { occupation_title: 'Tutor', occupation_category: other.id });
+
+    const renamed = await app(KEEPER).put(`/api/work/categories/${coop.id}`).send({ name: 'Homeschool Co-op' });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.categories.find(c => c.id === coop.id).name).toBe('Homeschool Co-op');
+    const clash = await app(KEEPER).put(`/api/work/categories/${coop.id}`).send({ name: 'home educator' });
+    expect(clash.status).toBe(400);
+    expect(clash.body.error).toMatch(/Merge into it/);
+    expect((await app(KEEPER).put('/api/work/categories/29').send({ name: 'Medicine' })).status).toBe(400);
+    expect((await app(MEMBER).put(`/api/work/categories/${coop.id}`).send({ name: 'Mine' })).status).toBe(403);
+
+    const merged = await app(KEEPER).post(`/api/work/categories/${other.id}/merge`).send({ into: coop.id });
+    expect(merged.status).toBe(200);
+    expect(merged.body.categories.find(c => c.id === other.id)).toBeUndefined();
+    expect(merged.body.categories.find(c => c.id === coop.id).occupations.map(o => o.name)).toEqual(['Jo Harris', 'Pat Nolan']);
+    expect(db.prepare('SELECT summary FROM action_log ORDER BY id DESC LIMIT 1').get().summary)
+      .toBe('Merged the work category "Home Educators" into "Homeschool Co-op" (1 occupation)');
+    expect((await app(KEEPER).post('/api/work/categories/29/merge').send({ into: coop.id })).status).toBe(400);
+    expect((await app(KEEPER).post(`/api/work/categories/${coop.id}/merge`).send({ into: coop.id })).status).toBe(400);
+
+    const removed = await app(KEEPER).delete(`/api/work/categories/${coop.id}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.none.map(o => o.name)).toEqual(['Jo Harris', 'Pat Nolan']);
+    expect(work.get(MUM.id).occupation_category).toBe('');
+    expect((await app(KEEPER).delete('/api/work/categories/29')).status).toBe(400);
+    expect((await app(KEEPER).delete(`/api/work/categories/${coop.id}`)).status).toBe(400);
+  });
+
+  test('the download lists a member\'s category with the fields', async () => {
+    const coop = (await addCategory(MEMBER, 'Homeschool Co-op')).body.category;
+    await put(MEMBER, MUM.id, { occupation_title: 'Co-op Teacher', occupation_category: coop.id });
+    await put(MEMBER, DAD.id, { occupation_title: 'Registered Nurse', occupation_code: '29-1141.00' });
+    const res = await request(buildApp(KEEPER)).get('/api/work/export')
+      .buffer(true).parse((r, cb) => {
+        const chunks = []; r.on('data', c => chunks.push(c)); r.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+    const book = await readWorkbook(res.body);
+    const rows = book.sheets[0].rows.slice(1).map(r => Array.from(r || [], c => c?.value ?? '').slice(0, 2));
+    expect(rows).toEqual([['Healthcare', 'Ray Harris'], ['Homeschool Co-op', 'Jo Harris']]);
   });
 });
