@@ -63,6 +63,14 @@
       "text-summary",
       "lcov",
       "json-summary"
-    ]
+    ],
+    "coverageThreshold": {
+      "global": {
+        "statements": 96,
+        "branches": 86,
+        "functions": 97,
+        "lines": 98
+      }
+    }
   }
 }
