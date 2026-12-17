@@ -9,6 +9,7 @@ const directoryVcard = require('../lib/directoryVcard');
 const worship = require('../lib/worship');
 const displayPrefs = require('../lib/displayPrefs');
 const personWork = require('../lib/personWork');
+const personDates = require('../lib/personDates');
 const {
   sameHousehold, photoOf,
   WORSHIP_ROLES, PREFERENCE_LEVELS,
@@ -55,6 +56,9 @@ function personPayload(person) {
     // Only people who may edit this person get here (canEdit), so the whole
     // record, the K-12 school name included, is theirs to see.
     work: personWork.get(person.id),
+    // Birthday and anniversary, years included: the same people may change
+    // them. Other members see only the month and day (lib/personDates.js).
+    dates: personDates.get(person.id),
   };
 }
 
@@ -431,6 +435,32 @@ router.put('/person/:id/work', requireApproved, (req, res) => {
     after,
   });
   res.json({ success: true, person: personPayload(getPerson(person.id)), line });
+});
+
+// ─── PUT /api/profile/person/:id/dates — birthday and anniversary ─────────────
+// Both at once (lib/personDates.js): leaving one blank clears it. The years are
+// kept to the church office; the history names the days but not the years.
+
+router.put('/person/:id/dates', requireApproved, (req, res) => {
+  const person = getPerson(req.params.id);
+  if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+  if (!canEdit(req.user, person)) {
+    return res.status(403).json({ success: false, error: 'You can only edit your own household' });
+  }
+
+  const { dates, error } = personDates.normalize(req.body);
+  if (error) return res.status(400).json({ success: false, error });
+
+  personDates.save(person.id, dates, req.user.id);
+  const line = personDates.describe(dates);
+  actionLog.record(req.user, {
+    area:     holdsArea(req.user, 'directory') ? 'directory' : 'my-household',
+    action:   'update',
+    entity:   'birthday and anniversary',
+    entityId: person.id,
+    summary:  line ? `Updated ${person.name}'s ${line}` : `Cleared ${person.name}'s birthday and anniversary`,
+  });
+  res.json({ success: true, person: personPayload(getPerson(person.id)) });
 });
 
 module.exports = router;
