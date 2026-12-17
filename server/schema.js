@@ -1918,6 +1918,41 @@ function initSchema(db) {
     `);
   }
 
+  // ── Directory data grid ─────────────────────────────────────────────────────
+  // Whoever looks after the directory can change many people at once from the
+  // data grid (lib/directoryGrid.js), and clear somebody off one of its
+  // validation reports with a reason ("has no email by choice").
+  //
+  //   directory_grid_saves     each save from the grid: every cell it changed,
+  //                            from and to, so it can be undone. Kept here and
+  //                            not in the action history, which leaves birth
+  //                            years out (lib/personDates.js describe).
+  //   directory_report_waivers one row per person per report they are marked
+  //                            "not applicable" on, with who said so and why.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_grid_saves (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER,  -- users.id; a plain number, like action_log.user_id
+      user_name  TEXT    NOT NULL DEFAULT '',
+      created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      -- JSON: [{ id, name, field, from, to }]
+      changes    TEXT    NOT NULL DEFAULT '[]',
+      -- The save this one undid, when it was an undo.
+      undo_of    INTEGER,
+      undone_by_save INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS directory_report_waivers (
+      directory_id INTEGER NOT NULL REFERENCES directory(id) ON DELETE CASCADE,
+      report       TEXT    NOT NULL,
+      reason       TEXT    NOT NULL DEFAULT '',
+      created_by   INTEGER,  -- users.id
+      created_by_name TEXT NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (directory_id, report)
+    );
+  `);
+
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');
   const hasSet = db.prepare('SELECT 1 FROM memory_sets WHERE slug = ?');
