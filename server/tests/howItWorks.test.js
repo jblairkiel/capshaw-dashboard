@@ -38,18 +38,91 @@ describe('who reads what', () => {
     expect(res.body.sections.some(s => s.audience === 'admins')).toBe(false);
   });
 
-  test('an admin gets everything, the admin sections last', async () => {
+  test('an admin gets everything, the admin sections under the menus they belong to', async () => {
     const res = await request(app(ADMIN)).get('/api/how-it-works');
     const audiences = res.body.sections.map(s => s.audience);
     expect(audiences).toContain('admins');
-    expect(audiences.indexOf('admins')).toBe(audiences.lastIndexOf('everyone') + 1);
     expect(res.body.sections.map(s => s.id)).toEqual(expect.arrayContaining(['admin-record-keeping', 'admin-accounts']));
+    const menuOf = id => res.body.sections.find(s => s.id === id).menu;
+    expect(menuOf('admin-worship')).toBe('worship');
+    expect(menuOf('admin-record-keeping')).toBe('office');
+    expect(menuOf('admin-accounts')).toBe('admin');
+    expect(res.body.menus.map(m => m.label)).toEqual(['The basics', 'Worship', 'Our Church Family', 'Grow', 'My Church', 'Church Office', 'Admin']);
   });
 
   test('every section has a unique id and something in it', () => {
     const ids = docs.SECTIONS.map(s => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const s of docs.SECTIONS) expect([s.id, s.blocks.length > 0]).toEqual([s.id, true]);
+  });
+});
+
+// The page is an outline: the basics, then each menu across the top of the
+// portal in the header's order, with each menu's sections in the order of its
+// pages.
+describe('the outline', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const appJsx = fs.readFileSync(path.join(__dirname, '../../client/src/App.jsx'), 'utf8');
+
+  test('starts with the basics, then follows the menus in order', () => {
+    const sections = docs.sectionsFor(ADMIN);
+    const order = docs.MENUS.map(m => m.id);
+    const at = sections.map(s => order.indexOf(s.menu));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(sections[0].id).toBe('getting-started');
+    expect(sections.filter(s => s.menu === 'basics').map(s => s.id))
+      .toEqual(['getting-started', 'who-can-do-what', 'emails', 'report-a-problem']);
+  });
+
+  test('within a menu, sections follow its pages in order', () => {
+    const sections = docs.sectionsFor(ADMIN);
+    for (const menu of docs.MENUS) {
+      const pages = sections.filter(s => s.menu === menu.id)
+        .map(s => (menu.pages.includes(s.page) ? menu.pages.indexOf(s.page) : menu.pages.length));
+      expect([menu.id, pages]).toEqual([menu.id, [...pages].sort((a, b) => a - b)]);
+    }
+    expect(sections.filter(s => s.menu === 'worship').map(s => s.id)).toEqual([
+      'upcoming-service', 'song-requests', 'admin-worship', 'serving-schedule', 'worship-participation', 'communion-prep', 'livestreams',
+    ]);
+    expect(sections.filter(s => s.menu === 'resources').map(s => s.id)).toEqual([
+      'bible-class', 'bible-quiz', 'bible-jeopardy', 'memory-verses', 'member-match', 'giving-attendance',
+    ]);
+  });
+
+  test('every section names a menu, and a page in that menu if it names one', () => {
+    for (const s of docs.SECTIONS) {
+      const menu = docs.MENUS.find(m => m.id === s.menu);
+      expect([s.id, Boolean(menu)]).toEqual([s.id, true]);
+      if (s.page) expect([s.id, menu.pages]).toEqual([s.id, expect.arrayContaining([s.page])]);
+    }
+  });
+
+  test('the menus and their pages are the ones in the header, in the same order', () => {
+    for (const menu of docs.MENUS.filter(m => m.id !== 'basics')) {
+      expect(appJsx).toContain(`label: '${menu.label}'`);
+      const at = menu.pages.map(id => appJsx.search(new RegExp(`\\{ id: '${id}',\\s+label:`)));
+      expect([menu.id, at.every(i => i > -1)]).toEqual([menu.id, true]);
+      expect([menu.id, at]).toEqual([menu.id, [...at].sort((a, b) => a - b)]);
+    }
+  });
+
+  test('a section with no known menu goes with the basics rather than being lost', () => {
+    const before = docs.SECTIONS.length;
+    docs.SECTIONS.push({ id: 'stray', title: 'Stray', audience: 'everyone', blocks: [{ p: 'x' }] });
+    try {
+      const sections = docs.sectionsFor(MEMBER);
+      expect(sections.find(s => s.id === 'stray').menu).toBe('basics');
+      expect(sections.findIndex(s => s.id === 'stray')).toBeLessThan(sections.findIndex(s => s.menu === 'worship'));
+    } finally {
+      docs.SECTIONS.length = before;
+    }
+  });
+
+  test('a reader is sent only the menus they have sections under', async () => {
+    const res = await request(app(MEMBER)).get('/api/how-it-works');
+    expect(res.body.menus.map(m => m.id)).toEqual([...new Set(res.body.sections.map(s => s.menu))]);
+    expect(res.body.menus.map(m => m.id)).not.toContain('admin');
   });
 });
 
@@ -113,7 +186,7 @@ describe('the PDF', () => {
   test('has a named destination, a contents link and a bookmark for every section', async () => {
     const { renderHowItWorks, destination } = require('../lib/howItWorksPdf');
     const sections = docs.sectionsFor(MEMBER);
-    const pdf = (await renderHowItWorks({ sections })).toString('latin1');
+    const pdf = (await renderHowItWorks({ sections, menus: docs.menusFor(sections) })).toString('latin1');
     for (const s of sections) {
       const name = destination(s.id);
       // Declared once as a destination, and pointed at from the contents.
@@ -122,5 +195,22 @@ describe('the PDF', () => {
     expect((pdf.match(/\/Subtype \/Link/g) || []).length).toBeGreaterThanOrEqual(sections.length);
     expect((pdf.match(/\/Title \(/g) || []).length).toBeGreaterThanOrEqual(sections.length);
     expect(pdf).not.toContain('(section-admin-');
+  });
+
+  test('is laid out in the outline, a part for each menu', async () => {
+    const { renderHowItWorks } = require('../lib/howItWorksPdf');
+    const sections = docs.sectionsFor(ADMIN);
+    const pdf = (await renderHowItWorks({ sections, menus: docs.menusFor(sections), admin: true })).toString('latin1');
+    // A bookmark for each part, in the outline's order.
+    const marks = [...pdf.matchAll(/\/Title \(([^)]*)\)/g)].map(m => m[1]);
+    const parts = docs.menusFor(sections).map(m => m.label);
+    expect(marks.filter(t => parts.includes(t))).toEqual(parts);
+  });
+
+  test('prints every section even with no menus to sort them under', async () => {
+    const { renderHowItWorks, destination } = require('../lib/howItWorksPdf');
+    const sections = docs.sectionsFor(MEMBER).slice(0, 3);
+    const pdf = (await renderHowItWorks({ sections, menus: [{ id: 'nowhere', label: 'Nowhere' }] })).toString('latin1');
+    for (const s of sections) expect(pdf).toContain(`(${destination(s.id)})`);
   });
 });
