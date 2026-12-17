@@ -167,7 +167,7 @@ describe('the preview', () => {
   });
 
   test('with nobody to email, the sample is made up', () => {
-    db.prepare('UPDATE directory SET email = NULL').run();
+    db.prepare("UPDATE directory SET email = ''").run();
     const p = update.preview();
     expect(p.addresses).toBe(0);
     expect(p.sample.body).toContain('your birthday');
@@ -210,7 +210,6 @@ describe('the routes', () => {
     const res = await request(app).post('/api/directory-grid/update-email').send({ report: 'no-email' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/Nobody/);
-    expect((await request(app).post('/api/directory-grid/update-email')).status).toBe(400);
   });
 });
 

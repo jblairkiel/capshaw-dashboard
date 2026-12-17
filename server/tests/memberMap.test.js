@@ -1,0 +1,286 @@
+// The directory's Member Map: grouping households, leaving off those that ask,
+// looking addresses up with Google (stubbed here) and keeping what it found
+// for no longer than Google allows, the frame page and its policy, and who may
+// hide a household.
+jest.mock('../db', () => require('./helpers/memoryDb').createMemoryDb());
+
+const request = require('supertest');
+const express = require('express');
+const db      = require('../db');
+const memberMap = require('../lib/memberMap');
+const router  = require('../routes/memberMap');
+
+const ENV = { GOOGLE_MAPS_API_KEY: 'browser-key', GOOGLE_MAPS_GEOCODING_KEY: 'server-key' };
+const ok = (lat, lng) => ({ status: 'OK', results: [{ geometry: { location: { lat, lng } } }] });
+const answer = body => Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+
+function addPerson(fields) {
+  const cols = Object.keys(fields);
+  const { lastInsertRowid } = db.prepare(
+    `INSERT INTO directory (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`
+  ).run(...cols.map(c => fields[c]));
+  return db.prepare('SELECT * FROM directory WHERE id = ?').get(lastInsertRowid);
+}
+
+function buildApp(user) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.user = user; next(); });
+  app.use('/api/member-map', router);
+  return app;
+}
+
+let RAY, JO, ANN, NOBODY;
+let MEMBER, OTHER, KEEPER, PENDING, HOMELESS;
+const saved = {};
+
+beforeAll(() => {
+  for (const k of ['GOOGLE_MAPS_API_KEY', 'GOOGLE_MAPS_GEOCODING_KEY', 'GOOGLE_MAPS_MAP_ID']) saved[k] = process.env[k];
+});
+afterAll(() => {
+  for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+});
+
+beforeEach(() => {
+  for (const t of ['geocodes', 'action_log', 'users', 'directory']) db.prepare(`DELETE FROM ${t}`).run();
+  for (const k of Object.keys(saved)) delete process.env[k];
+  RAY    = addPerson({ name: 'Ray Harris', address: '1 Oak St', city: 'Harvest', state: 'AL', zip: '35749' });
+  JO     = addPerson({ name: 'Jo Harris',  address: '1 Oak St', city: 'Harvest', state: 'AL', zip: '35749' });
+  ANN    = addPerson({ name: 'Ann Lee',    address: '5 Elm St', zip: '35750' });
+  NOBODY = addPerson({ name: 'No Address' });
+  const addUser = db.prepare("INSERT INTO users (id, provider, provider_id, email, name, role) VALUES (?, 'local', ?, ?, ?, ?)");
+  [[1, 'approved'], [2, 'approved'], [3, 'approved'], [4, 'pending'], [5, 'approved']]
+    .forEach(([id, role]) => addUser.run(id, String(id), `u${id}@example.org`, `User ${id}`, role));
+  MEMBER   = { id: 1, role: 'approved', directory_id: RAY.id, areas: [] };
+  OTHER    = { id: 2, role: 'approved', directory_id: ANN.id, areas: [] };
+  KEEPER   = { id: 3, role: 'approved', directory_id: null, areas: ['directory'] };
+  PENDING  = { id: 4, role: 'pending',  directory_id: JO.id, areas: [] };
+  HOMELESS = { id: 5, role: 'approved', directory_id: NOBODY.id, areas: [] };
+});
+
+afterEach(() => { jest.restoreAllMocks(); });
+
+describe('config', () => {
+  test('needs a browser key; the geocoding key falls back to it', () => {
+    expect(memberMap.config({})).toMatchObject({ configured: false, browserKey: '', mapId: '' });
+    expect(memberMap.config({ GOOGLE_MAPS_API_KEY: ' k ' })).toMatchObject({ configured: true, browserKey: 'k', geocodingKey: 'k' });
+    expect(memberMap.config({ ...ENV, GOOGLE_MAPS_MAP_ID: 'abc' })).toMatchObject({ geocodingKey: 'server-key', mapId: 'abc' });
+    expect(memberMap.config({ GOOGLE_MAPS_GEOCODING_KEY: 'only-server' }).configured).toBe(false);
+  });
+});
+
+describe('households', () => {
+  test('one per address, named for the shared surname, people with no address left out', () => {
+    const { shown, hidden } = memberMap.households();
+    expect(hidden).toBe(0);
+    expect(shown.map(h => h.familyName)).toEqual(['Harris', 'Lee']);
+    expect(shown[0]).toMatchObject({ members: ['Jo Harris', 'Ray Harris'], address: '1 Oak St, Harvest, AL 35749' });
+    expect(shown[1].address).toBe('5 Elm St, 35750');
+  });
+
+  test('a household with anybody hiding it is counted, not shown', () => {
+    db.prepare('UPDATE directory SET map_hidden = 1 WHERE id = ?').run(JO.id);
+    const { shown, hidden } = memberMap.households();
+    expect(hidden).toBe(1);
+    expect(shown.map(h => h.familyName)).toEqual(['Lee']);
+  });
+
+  test('queryOf builds the line Google is asked for', () => {
+    expect(memberMap.queryOf({ address: '' })).toBe('');
+    expect(memberMap.queryOf({ address: '2 Main', state: 'AL' })).toBe('2 Main, AL');
+    expect(memberMap.queryOf({ address: '2 Main', city: 'Toney' })).toBe('2 Main, Toney');
+  });
+});
+
+describe('geocode', () => {
+  test('a found address, one Google cannot find, and a refusal', async () => {
+    const fetchImpl = jest.fn()
+      .mockReturnValueOnce(answer(ok(34.9, -86.6)))
+      .mockReturnValueOnce(answer({ status: 'ZERO_RESULTS', results: [] }))
+      .mockReturnValueOnce(answer({ status: 'REQUEST_DENIED', error_message: 'Bad key' }))
+      .mockReturnValueOnce(answer({ status: 'OVER_QUERY_LIMIT' }))
+      .mockReturnValueOnce(Promise.resolve({ status: 500, json: () => Promise.resolve({}) }))
+      .mockReturnValueOnce(Promise.reject(new Error('offline')));
+    expect(await memberMap.geocode('1 Oak St', 'k', fetchImpl)).toEqual({ status: 'ok', lat: 34.9, lng: -86.6 });
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://maps.googleapis.com/maps/api/geocode/json?address=1%20Oak%20St&key=k');
+    expect(await memberMap.geocode('x', 'k', fetchImpl)).toEqual({ status: 'not-found' });
+    expect(await memberMap.geocode('x', 'k', fetchImpl)).toEqual({ status: 'error', message: 'Bad key' });
+    expect(await memberMap.geocode('x', 'k', fetchImpl)).toEqual({ status: 'error', message: 'OVER_QUERY_LIMIT' });
+    expect(await memberMap.geocode('x', 'k', fetchImpl)).toEqual({ status: 'error', message: 'HTTP 500' });
+    expect(await memberMap.geocode('x', 'k', fetchImpl)).toEqual({ status: 'error', message: 'offline' });
+  });
+
+  test('uses the global fetch when none is given', async () => {
+    const spy = jest.spyOn(globalThis, 'fetch').mockReturnValue(answer(ok(1, 2)));
+    expect(await memberMap.geocode('a', 'k')).toMatchObject({ status: 'ok' });
+    expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe('mapData', () => {
+  test('without a key nothing is looked up, and every household is listed', async () => {
+    const fetchImpl = jest.fn();
+    const data = await memberMap.mapData({ env: {}, fetchImpl });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(data).toMatchObject({ configured: false, pending: 0, pins: [], hidden: 0, problem: '' });
+    expect(data.households).toHaveLength(2);
+  });
+
+  test('looks addresses up, keeps them, and does not ask again', async () => {
+    const fetchImpl = jest.fn()
+      .mockReturnValueOnce(answer(ok(34.9, -86.6)))
+      .mockReturnValueOnce(answer({ status: 'ZERO_RESULTS' }));
+    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][0]).toContain('key=server-key');
+    expect(data.pins).toEqual([expect.objectContaining({ familyName: 'Harris', lat: 34.9, lng: -86.6 })]);
+    expect(data.notFound).toEqual([expect.objectContaining({ familyName: 'Lee' })]);
+    expect(data.pending).toBe(0);
+
+    const again = await memberMap.mapData({ env: ENV, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(again.pins).toHaveLength(1);
+  });
+
+  test('a few at a time: the rest are left pending', async () => {
+    const fetchImpl = jest.fn(() => answer(ok(1, 1)));
+    const data = await memberMap.mapData({ env: ENV, fetchImpl, limit: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(data.pending).toBe(1);
+    const locateOff = await memberMap.mapData({ env: ENV, fetchImpl, locate: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(locateOff.pending).toBe(1);
+  });
+
+  test('a refusal stops the lookups, is reported, and is not kept', async () => {
+    const fetchImpl = jest.fn(() => answer({ status: 'REQUEST_DENIED', error_message: 'Referer restricted' }));
+    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(data.problem).toBe('Referer restricted');
+    expect(data.pending).toBe(2);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM geocodes').get().n).toBe(0);
+  });
+
+  test('positions older than 30 days are dropped and looked up again', async () => {
+    db.prepare("INSERT INTO geocodes (query, status, lat, lng, geocoded_at) VALUES (?, 'ok', 1, 1, datetime('now', '-31 days'))")
+      .run('1 Oak St, Harvest, AL 35749');
+    db.prepare("INSERT INTO geocodes (query, status, lat, lng, geocoded_at) VALUES (?, 'ok', 2, 2, datetime('now', '-29 days'))")
+      .run('5 Elm St, 35750');
+    const fetchImpl = jest.fn(() => answer(ok(9, 9)));
+    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(data.pins.find(p => p.familyName === 'Harris')).toMatchObject({ lat: 9 });
+    expect(data.pins.find(p => p.familyName === 'Lee')).toMatchObject({ lat: 2 });
+  });
+});
+
+describe('setHidden', () => {
+  test('marks everybody, keeps edited fields, and copes with bad bookkeeping', () => {
+    db.prepare("UPDATE directory SET edited_fields = 'not json' WHERE id = ?").run(RAY.id);
+    db.prepare("UPDATE directory SET edited_fields = '{}' WHERE id = ?").run(JO.id);
+    const household = db.prepare('SELECT * FROM directory WHERE id IN (?, ?)').all(RAY.id, JO.id);
+    memberMap.setHidden(household, true);
+    memberMap.setHidden(db.prepare('SELECT * FROM directory WHERE id IN (?, ?)').all(RAY.id, JO.id), true);
+    const rows = db.prepare('SELECT map_hidden, edited_fields FROM directory WHERE id IN (?, ?)').all(RAY.id, JO.id);
+    for (const r of rows) {
+      expect(r.map_hidden).toBe(1);
+      expect(JSON.parse(r.edited_fields)).toEqual(['map_hidden']);
+    }
+    memberMap.setHidden(household, false);
+    expect(db.prepare('SELECT map_hidden FROM directory WHERE id = ?').get(RAY.id).map_hidden).toBe(0);
+  });
+});
+
+describe('GET /api/member-map', () => {
+  test('approved members get the map and their own household', async () => {
+    const res = await request(buildApp(MEMBER)).get('/api/member-map');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, configured: false, canKeep: false, mine: { personId: RAY.id, hidden: false } });
+  });
+
+  test('looks up with ?locate, and not with locate=0', async () => {
+    Object.assign(process.env, ENV);
+    const spy = jest.spyOn(globalThis, 'fetch').mockImplementation(() => answer(ok(1, 1)));
+    await request(buildApp(MEMBER)).get('/api/member-map?locate=0');
+    expect(spy).not.toHaveBeenCalled();
+    const res = await request(buildApp(KEEPER)).get('/api/member-map');
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(res.body).toMatchObject({ configured: true, canKeep: true, mine: null });
+    expect(res.body.pins).toHaveLength(2);
+  });
+
+  test('somebody with no address has no household to show or hide', async () => {
+    const res = await request(buildApp(HOMELESS)).get('/api/member-map');
+    expect(res.body.mine).toBeNull();
+  });
+
+  test('pending accounts are turned away', async () => {
+    expect((await request(buildApp(PENDING)).get('/api/member-map')).status).toBe(403);
+    expect((await request(buildApp(PENDING)).get('/api/member-map/frame')).status).toBe(403);
+  });
+});
+
+describe('GET /api/member-map/frame', () => {
+  test('says the map is not set up when there is no key', async () => {
+    const res = await request(buildApp(MEMBER)).get('/api/member-map/frame');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('not set up');
+    expect(res.text).not.toContain('maps.googleapis.com/maps/api/js');
+  });
+
+  test('loads Google with its own policy and the pins as data', async () => {
+    Object.assign(process.env, ENV);
+    db.prepare("INSERT INTO geocodes (query, status, lat, lng) VALUES (?, 'ok', 34.9, -86.6)").run('1 Oak St, Harvest, AL 35749');
+    db.prepare("UPDATE directory SET name = '</script><b>x' WHERE id = ?").run(JO.id);
+    const res = await request(buildApp(MEMBER)).get('/api/member-map/frame');
+    const policy = res.headers['content-security-policy'];
+    const nonce = /'nonce-([^']+)'/.exec(policy)[1];
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.text).toContain(`<script nonce="${nonce}" async src="https://maps.googleapis.com/maps/api/js?key=browser-key&amp;callback=initMemberMap&amp;loading=async">`);
+    expect(res.text).not.toContain('libraries=marker');
+    expect(res.text).not.toContain('</script><b>');
+    expect(res.text).toContain('\\u003c/script>\\u003cb>x');
+    expect(res.text).not.toContain('server-key');
+  });
+
+  test('asks for the newer pins when there is a Map ID', async () => {
+    Object.assign(process.env, ENV, { GOOGLE_MAPS_MAP_ID: 'map-1' });
+    const res = await request(buildApp(MEMBER)).get('/api/member-map/frame');
+    expect(res.text).toContain('libraries=marker');
+    expect(res.text).toContain('"mapId":"map-1"');
+  });
+});
+
+describe('PUT /api/member-map/household/:personId', () => {
+  const put = (user, id, body) => request(buildApp(user)).put(`/api/member-map/household/${id}`).send(body);
+
+  test('a member hides their own household, and puts it back', async () => {
+    const res = await put(MEMBER, JO.id, { hidden: true });
+    expect(res.body).toEqual({ success: true, hidden: true });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(2);
+    expect(db.prepare('SELECT summary, area FROM action_log').get())
+      .toEqual({ summary: 'Left Jo Harris, Ray Harris off the Member Map', area: 'my-household' });
+
+    await put(MEMBER, RAY.id, { hidden: false });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(0);
+  });
+
+  test('the directory keeper may change any household', async () => {
+    const res = await put(KEEPER, ANN.id, { hidden: true });
+    expect(res.status).toBe(200);
+    expect(db.prepare("SELECT area, summary FROM action_log WHERE summary LIKE '%Ann%'").get())
+      .toEqual({ area: 'directory', summary: 'Left Ann Lee off the Member Map' });
+    await put(KEEPER, ANN.id, { hidden: false });
+    expect(db.prepare("SELECT summary FROM action_log ORDER BY id DESC").get().summary).toBe('Put Ann Lee back on the Member Map');
+  });
+
+  test('another household, nobody, a bad body, or no linked person are refused', async () => {
+    expect((await put(OTHER, RAY.id, { hidden: true })).status).toBe(403);
+    expect((await put({ ...MEMBER, directory_id: null }, RAY.id, { hidden: true })).status).toBe(403);
+    expect((await put(MEMBER, 99999, { hidden: true })).status).toBe(404);
+    expect((await put(MEMBER, RAY.id, { hidden: 'yes' })).status).toBe(400);
+    expect((await put(MEMBER, RAY.id)).status).toBe(400);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(0);
+  });
+});

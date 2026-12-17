@@ -7,6 +7,7 @@ import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import FindByWork from './FindByWork';
 import DirectoryGridView from './DirectoryGridView';
+import MemberMap from './MemberMap';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -474,9 +475,9 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         <p className={`text-sm ${syncMsg.includes('failed') ? 'text-red-600' : 'text-emerald-600'}`}>{syncMsg}</p>
       )}
 
-      {/* Families, or Find by work */}
+      {/* Families, Find by work, the Member Map, or Data validation */}
       <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {[['families', 'Families'], ['work', 'Find by work'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
+        {[['families', 'Families'], ['work', 'Find by work'], ['map', 'Member Map'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -491,6 +492,8 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
 
       {view === 'grid' && canEdit ? (
         <DirectoryGridView />
+      ) : view === 'map' ? (
+        <MemberMap />
       ) : view === 'work' ? (
         <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
       ) : (<>
