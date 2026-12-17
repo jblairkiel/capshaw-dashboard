@@ -90,6 +90,8 @@ const NOT_FILLED = {
   work_categories: 'Work categories members added. A made-up one would show in every member\'s category list and in Find by work.',
   seed_batches: 'The record of what sample data made.',
   seed_records: 'The record of what sample data made.',
+  directory_grid_saves: 'Each save from the directory data grid, kept so it can be undone. Made-up saves would offer to undo changes nobody made.',
+  directory_report_waivers: 'People the directory keeper marked not applicable on a report. Made-up marks would hide the gaps the reports exist to show.',
 };
 
 // ─── Made-up but plausible ────────────────────────────────────────────────────
