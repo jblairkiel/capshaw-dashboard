@@ -517,7 +517,7 @@ describe('DirectoryGridView — email members to update', () => {
     expect(fetchMock.mock.calls.some(([u]) => u === '/api/directory-grid/update-email?report=')).toBe(true);
 
     fireEvent.change(screen.getByLabelText(/A note at the top/), { target: { value: 'New directory soon.' } });
-    expect(screen.getByText(/^New directory soon\./)).toBeInTheDocument();
+    expect(screen.getByText(/^New directory soon\./, { selector: 'pre' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Send to 3 addresses' }));
     expect(await screen.findByText('Queued the email to 3 addresses, in test mode.')).toBeInTheDocument();
