@@ -24,6 +24,7 @@ const worshipRoutes              = require('./routes/worship');
 const howItWorksRoutes          = require('./routes/howItWorks');
 const profileRoutes              = require('./routes/profile');
 const workRoutes                 = require('./routes/work');
+const directoryGridRoutes        = require('./routes/directoryGrid');
 const memberMapRoutes            = require('./routes/memberMap');
 const workflowRoutes             = require('./routes/workflows');
 const mailRoutes                 = require('./routes/mailGroups');
@@ -192,6 +193,7 @@ function createApp() {
   app.use('/api/admin',           adminRoutes);
   app.use('/api/profile',         profileRoutes);
   app.use('/api/work',            workRoutes);
+  app.use('/api/directory-grid',  directoryGridRoutes);
   app.use('/api/member-map',      memberMapRoutes);
   app.use('/api/workflows',       workflowRoutes);
   app.use('/api/mail',            mailRoutes);
