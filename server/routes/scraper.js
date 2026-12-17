@@ -19,6 +19,7 @@ const {
   fetchPage,
 } = require('../lib/capshawClient');
 const { scrapeDirectory } = require('../lib/directoryPhotos');
+const personDates = require('../lib/personDates');
 
 // ─── HTML parsers ─────────────────────────────────────────────────────────────
 
@@ -284,7 +285,9 @@ function _readDataFromJson() {
 // GET /api/members/data — return stored data (no scraping)
 router.get('/data', (req, res) => {
   const data = readData();
-  res.json({ success: true, data: data && forViewer(data, req.user) });
+  // Birthdays and anniversaries members gave on their profiles join the
+  // site's list (lib/personDates.js), before the years are taken out.
+  res.json({ success: true, data: data && forViewer(personDates.withProfileDates(data), req.user) });
 });
 
 // A year marked hidden is for admins and whoever looks after the directory;

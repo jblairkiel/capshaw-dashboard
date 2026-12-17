@@ -1839,6 +1839,27 @@ function initSchema(db) {
     );
   `);
 
+  // ── Birthdays and anniversaries from profiles ──────────────────────────────
+  // A person's birthday and wedding anniversary, typed on their profile by
+  // their household or whoever looks after the directory (lib/personDates.js).
+  // Month and day show on Birthdays & Anniversaries for every member; the
+  // years are for the church office only (admins and directory keepers), to
+  // help organize groups. None of it comes from capshawchurch.org, so a row
+  // here keeps its person through the sync (lib/directorySync.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS person_dates (
+      directory_id      INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      birth_month       INTEGER,
+      birth_day         INTEGER,
+      birth_year        INTEGER,
+      anniversary_month INTEGER,
+      anniversary_day   INTEGER,
+      anniversary_year  INTEGER,
+      updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_by        INTEGER  -- users.id; a plain number, like person_work.updated_by
+    );
+  `);
+
   // ── Welcome tour ────────────────────────────────────────────────────────────
   // The guided tour a member is offered the first time they open the portal
   // after an admin approves them (lib/memberTour.js), and how each run of it

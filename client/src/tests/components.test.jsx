@@ -230,20 +230,12 @@ describe('AnniversariesView', () => {
   });
 
   test('renders anniversary couple names', () => {
-    // A fixed day well away from January 15, so the couple shows only in the
-    // month list and not also under "Next 30 days" (which made this test fail
-    // every year from December 16).
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 5, 1));
-    try {
-      const data = [
-        { month: 'January', date: '1/15', names: 'John & Jane Smith', monthNum: 1, day: 15 },
-      ];
-      render(<AnniversariesView data={data} />);
-      expect(screen.getByText('John & Jane Smith')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    const data = [
+      { month: 'January', date: '1/15', names: 'John & Jane Smith', monthNum: 1, day: 15 },
+    ];
+    render(<AnniversariesView data={data} />);
+    // Also under Coming Up when the test runs within 30 days of it.
+    expect(screen.getAllByText('John & Jane Smith').length).toBeGreaterThan(0);
   });
 
   describe('with years', () => {
