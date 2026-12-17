@@ -72,6 +72,10 @@ const COLUMNS = [
     options: [['yes', 'Yes'], ['no', 'No']] },
   { key: 'has_account', label: 'Has a sign-in', kind: 'readonly',
     options: [['yes', 'Yes'], ['no', 'No']] },
+  // A household's own "leave us off the Member Map" (lib/memberMap.js). Shown
+  // so the keeper knows; it is the household's choice, so not editable here.
+  { key: 'map_hidden',  label: 'Left off the map', kind: 'readonly',
+    options: [['yes', 'Yes'], ['no', 'No']] },
   { key: 'notes',       label: 'Notes',       kind: 'text', source: 'directory' },
 ];
 
@@ -181,6 +185,7 @@ function rowOf(person, work, dates, worshipCount, hasAccount) {
     membership:  String(person.membership || '').toLowerCase(),
     roster:      yesNo(isWorshipParticipant(person)),
     has_account: yesNo(hasAccount),
+    map_hidden:  yesNo(person.map_hidden),
   };
 }
 

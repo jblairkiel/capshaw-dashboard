@@ -86,6 +86,17 @@ describe('rows', () => {
     expect(rowOf(rows, KID)).toMatchObject({ student_level: 'k12', grade: '4', photo: 'none', birthday: '' });
   });
 
+  test('a household left off the Member Map shows as such, and cannot be changed here', () => {
+    db.prepare('UPDATE directory SET map_hidden = 1 WHERE id = ?').run(JO.id);
+    const rows = grid.loadRows();
+    expect(rowOf(rows, JO).map_hidden).toBe('yes');
+    expect(rowOf(rows, RAY).map_hidden).toBe('no');
+    const { sheet } = grid.exportSheet('all');
+    const header = sheet.rows[0];
+    expect(sheet.rows.find(r => r[0] === 'Jo Harris')[header.indexOf('Left off the map')]).toBe('Yes');
+    expect(grid.check([{ id: JO.id, field: 'map_hidden', from: 'yes', to: 'no' }]).errors).toHaveLength(1);
+  });
+
   test('the columns say which can be edited', () => {
     const { columns } = grid.grid();
     const byKey = Object.fromEntries(columns.map(c => [c.key, c]));
@@ -94,6 +105,7 @@ describe('rows', () => {
     expect(byKey.roster.editable).toBe(false);
     expect(byKey.photo.editable).toBe(false);
     expect(byKey.worship.kind).toBe('count');
+    expect(byKey.map_hidden).toMatchObject({ label: 'Left off the map', editable: false });
     expect(byKey.gender.options).toEqual([['', 'Not said'], ['male', 'Male'], ['female', 'Female']]);
   });
 });
