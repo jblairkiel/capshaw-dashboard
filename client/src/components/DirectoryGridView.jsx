@@ -108,9 +108,10 @@ export default function DirectoryGridView() {
   }
 
   function toggleRow(id, shift) {
+    const from = lastClicked.current;
     setSelected(prev => {
       const next = new Set(prev);
-      const ids = shift && lastClicked.current !== null ? rangeIds(rows, lastClicked.current, id) : [id];
+      const ids = shift && from !== null ? rangeIds(rows, from, id) : [id];
       const on = !prev.has(id);
       ids.forEach(i => (on ? next.add(i) : next.delete(i)));
       return next;
