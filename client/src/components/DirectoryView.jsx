@@ -6,6 +6,7 @@ import { telHref } from '../lib/phone';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import FindByWork from './FindByWork';
+import DirectoryGridView from './DirectoryGridView';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -475,7 +476,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
 
       {/* Families, or Find by work */}
       <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {[['families', 'Families'], ['work', 'Find by work']].map(([id, label]) => (
+        {[['families', 'Families'], ['work', 'Find by work'], ...(canEdit ? [['grid', 'Data grid']] : [])].map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -488,7 +489,9 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         ))}
       </div>
 
-      {view === 'work' ? (
+      {view === 'grid' && canEdit ? (
+        <DirectoryGridView />
+      ) : view === 'work' ? (
         <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
       ) : (<>
       {workCount && workCount.filled === 0 && (
