@@ -27,6 +27,10 @@ const { hashPassword } = require(`${REPO}/server/lib/passwords`);
 // Local only: this account exists in the run's throwaway database and nowhere
 // else, and the servers it signs in to listen on localhost.
 const LOGIN = { email: 'guide@example.com', password: 'Guide-Sample-Password-2026' };
+// A new member who has just signed up: the "register and take the tour"
+// guide follows them from the waiting page, through approval, to their first
+// visit. Made up, with a sample directory entry chosen in the run below.
+const JOINER_PASSWORD = 'Guide-Joiner-Password-2026';
 
 const surname = name => name.trim().split(/\s+/).pop();
 
@@ -95,6 +99,33 @@ const surname = name => name.trim().split(/\s+/).pop();
   });
   const pendingName = members[members.length - 1].name;
 
+  // The new member: someone from the sample directory who has just signed up
+  // and is waiting for approval. Their account carries the same email address
+  // as their directory entry, so the approve dialog suggests that entry, the
+  // way it does for a real member. Their Work & School is left empty for the
+  // guide to fill in on camera.
+  const emailCount = new Map();
+  for (const p of everyone) if (p.email) emailCount.set(p.email.toLowerCase(), (emailCount.get(p.email.toLowerCase()) || 0) + 1);
+  const canJoin = p => p.email && emailCount.get(p.email.toLowerCase()) === 1 && !members.includes(p);
+  const joinerPerson = others.find(p => canJoin(p) && !p.own_photo) || others.find(canJoin);
+  if (!joinerPerson) throw new Error('The sample directory has nobody spare with an email address to sign up as.');
+  db.prepare(`
+    INSERT INTO users (provider, provider_id, email, name, role, password_hash, email_verified_at)
+    VALUES ('local', ?, ?, ?, 'pending', ?, datetime('now'))
+  `).run(joinerPerson.email, joinerPerson.email, joinerPerson.name, await hashPassword(JOINER_PASSWORD));
+  db.prepare('DELETE FROM person_work WHERE directory_id = ?').run(joinerPerson.id);
+  const joiner = { email: joinerPerson.email, password: JOINER_PASSWORD, name: joinerPerson.name, directoryId: joinerPerson.id };
+
+  // ── The welcome tour ──────────────────────────────────────────────────────
+  //
+  // Everybody approved here counts as having been around before the tour, so
+  // it does not pop up in the guides. The new member is still waiting, so the
+  // tour greets them the first time they open the portal after approval.
+  const hasTour = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'member_tour'").get();
+  if (hasTour) {
+    db.prepare("INSERT OR IGNORE INTO member_tour (user_id, status) SELECT id, 'not-needed' FROM users WHERE role <> 'pending'").run();
+  }
+
   // ── The newsletter ────────────────────────────────────────────────────────
   //
   // The bulletin sample data carries real-looking names (issue #95). Until the
@@ -135,6 +166,7 @@ const surname = name => name.trim().split(/\s+/).pop();
     guest: guest.name,
     volunteer: volunteer.name,
     pending: pendingName,
+    joiner,
   };
   fs.writeFileSync(path.join(work, 'facts.json'), JSON.stringify(facts, null, 2));
   console.log(`  signed in as ${me.name}; featuring the ${family} family, guest ${guest.name}, meeting "${event.title}"`);
