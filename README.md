@@ -1324,6 +1324,22 @@ so any approved member gets any photo — a matching game limited to your own
 household would not be much of one. Neither route trusts the filename it is
 given beyond checking it against what is actually on disk.
 
+**Uploaded photos** (a person's own photo, or the family photo, put up from
+My Household or the directory) are shrunk in the browser before they are sent.
+Picking a file opens a size box (`client/src/components/PhotoResizer.jsx`,
+`client/src/lib/photoResize.js`) with sizes measured on the photo's longest
+side: Small 640, Medium 1024, Large 1600 and Extra large 2048 pixels, offering
+none bigger than the photo already is ("Full size" stands in when it is
+smaller). One person's photo starts on Medium and a family photo on Large,
+since faces are cropped from it. The box previews the very file that will be
+uploaded, with its pixels and size, and can show it at actual pixels. The photo
+is drawn afresh as a JPEG (quality 0.88, lowered step by step if it would pass
+5 MB), halving on the way down for a clean result, so camera details and
+location are not uploaded. Files over 40 MB are not opened. As a safety net
+the upload routes refuse any photo over 2048 pixels on its longest side
+(`MAX_UPLOAD_SIDE` in `server/routes/profile.js`, read from the file's header
+by `photoStore.imageSize`), alongside the 5 MB limit.
+
 A photo given only as a URL is counted but not downloaded — that would mean one
 request per member. If the church site turns out to serve photos that way, the
 Diagnose button reports how many, and downloading them is a small change.

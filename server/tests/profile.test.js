@@ -375,6 +375,31 @@ describe('photos: family and individual', () => {
     expect((await putOwn(PENDING, MUM.id)).status).toBe(403);
   });
 
+  // The page shrinks photos to at most 2048 pixels on the longest side before
+  // sending them; anything bigger that still arrives is turned away.
+  const sized = (width, height) => {
+    const b = Buffer.from(PNG_A);
+    b.writeUInt32BE(width, 16);
+    b.writeUInt32BE(height, 20);
+    return b;
+  };
+
+  test('a photo up to 2048 pixels on its longest side is kept', async () => {
+    expect((await putOwn(MEMBER, DAD.id, sized(2048, 1536))).status).toBe(200);
+    expect((await putFamily(MEMBER, DAD.id, sized(1536, 2048))).status).toBe(200);
+  });
+
+  test('a bigger photo is turned away, own or family, and nothing changes', async () => {
+    let res = await putOwn(MEMBER, DAD.id, sized(4032, 3024));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('That photo is 4032 × 3024 pixels. Choose a size of 2048 pixels or smaller and try again.');
+    res = await putFamily(MEMBER, DAD.id, sized(2000, 2049));
+    expect(res.status).toBe(400);
+    expect(row(DAD.id).own_photo).toBe('');
+    expect(row(DAD.id).photo).toBe('');
+    expect(fs.readdirSync(photoDir)).toHaveLength(0);
+  });
+
   test('a family photo goes to everybody at the address and nobody else', async () => {
     const res = await putFamily(MEMBER, KID.id);
     expect(res.status).toBe(200);

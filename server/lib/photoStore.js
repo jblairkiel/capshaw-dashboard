@@ -55,6 +55,54 @@ function sniffExtension(buffer) {
   return MAGIC.find(m => m.test(buffer))?.ext ?? null;
 }
 
+// The width and height a stored photo's own header gives, or null when the
+// header cannot be read. Only the header is looked at: nothing is decoded.
+// For a JPEG this is the size before any turn its camera asked for, which
+// leaves the longest side the same.
+function jpegSize(b) {
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return null;
+    const marker = b[i + 1];
+    // Fill bytes and markers that stand alone, with no length after them.
+    if (marker === 0xff) { i++; continue; }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+    const length = b.readUInt16BE(i + 2);
+    // Start of frame: every SOFn except DHT (C4), JPG (C8) and DAC (CC).
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
+    }
+    if (length < 2) return null;
+    i += 2 + length;
+  }
+  return null;
+}
+
+function webpSize(b) {
+  const chunk = b.slice(12, 16).toString('ascii');
+  if (chunk === 'VP8 ' && b.length >= 30) {
+    return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === 'VP8L' && b.length >= 25) {
+    const bits = b.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (chunk === 'VP8X' && b.length >= 30) {
+    return { width: b.readUIntLE(24, 3) + 1, height: b.readUIntLE(27, 3) + 1 };
+  }
+  return null;
+}
+
+function imageSize(buffer) {
+  const ext = sniffExtension(buffer);
+  let size = null;
+  if (ext === 'jpg')  size = jpegSize(buffer);
+  if (ext === 'png'  && buffer.length >= 24) size = { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  if (ext === 'gif')  size = { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  if (ext === 'webp') size = webpSize(buffer);
+  return size && size.width > 0 && size.height > 0 ? size : null;
+}
+
 // Writes a photo for one person and returns its filename, or null if the photo
 // is unusable. Named by content hash so an unchanged photo is a no-op and two
 // people sharing a family portrait share one file.
@@ -104,4 +152,4 @@ function pruneUnreferenced(referenced) {
   return removed;
 }
 
-module.exports = { PHOTO_DIR, EXTENSIONS, extensionFor, sniffExtension, isSafeFilename, photoPath, exists, savePhoto, pruneUnreferenced };
+module.exports = { PHOTO_DIR, EXTENSIONS, extensionFor, sniffExtension, imageSize, isSafeFilename, photoPath, exists, savePhoto, pruneUnreferenced };
