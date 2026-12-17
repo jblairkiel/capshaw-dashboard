@@ -1816,6 +1816,29 @@ function initSchema(db) {
   addColumn('person_work', 'occupation_category', "TEXT NOT NULL DEFAULT ''");
   addColumn('person_work', 'second_category',     "TEXT NOT NULL DEFAULT ''");
 
+  // ── Member Map ──────────────────────────────────────────────────────────────
+  // The Member Map tab on the directory (lib/memberMap.js) puts each household
+  // on a Google map. `map_hidden` is a household's own "leave us off the map":
+  // set on everybody at the address, and a household with it on anybody is
+  // left off. Kept on the person, not the address, so moving house does not
+  // quietly put a family back on.
+  addColumn('directory', 'map_hidden', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Where Google found each address, so the map is not looked up afresh on
+  // every visit. Google's terms allow keeping a found position for 30 days,
+  // so a row older than that is looked up again. `status` is 'ok' or
+  // 'not-found' (an address Google could not place, retried on the same
+  // schedule in case it was corrected).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS geocodes (
+      query       TEXT PRIMARY KEY,
+      status      TEXT NOT NULL DEFAULT 'ok',
+      lat         REAL,
+      lng         REAL,
+      geocoded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
   // ── Welcome tour ────────────────────────────────────────────────────────────
   // The guided tour a member is offered the first time they open the portal
   // after an admin approves them (lib/memberTour.js), and how each run of it

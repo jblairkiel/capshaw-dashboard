@@ -5,6 +5,7 @@ import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref } from '../lib/phone';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import FindByWork from './FindByWork';
+import MemberMap from './MemberMap';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -466,9 +467,9 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         <p className={`text-sm ${syncMsg.includes('failed') ? 'text-red-600' : 'text-emerald-600'}`}>{syncMsg}</p>
       )}
 
-      {/* Families, or Find by work */}
+      {/* Families, Find by work, or the Member Map */}
       <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {[['families', 'Families'], ['work', 'Find by work']].map(([id, label]) => (
+        {[['families', 'Families'], ['work', 'Find by work'], ['map', 'Member Map']].map(([id, label]) => (
           <button
             key={id}
             role="tab"
@@ -481,7 +482,9 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         ))}
       </div>
 
-      {view === 'work' ? (
+      {view === 'map' ? (
+        <MemberMap />
+      ) : view === 'work' ? (
         <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
       ) : (<>
       {workCount && workCount.filled === 0 && (
