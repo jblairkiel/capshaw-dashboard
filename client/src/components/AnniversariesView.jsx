@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dateWithYear, milestone } from '../lib/anniversaries';
+import { dateWithYear, milestone, isAnniversary } from '../lib/anniversaries';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
@@ -153,7 +153,7 @@ export default function AnniversariesView({ data, canEdit = false }) {
             </thead>
             <tbody>
               {upcoming.map((a, i) => (
-                <tr key={i} className={`${i % 2 === 0 ? 'bg-white' : 'bg-gray-50'} ${a.daysUntil <= 7 ? 'font-medium' : ''}`}>
+                <tr key={a.id ?? a.key ?? i} className={`${i % 2 === 0 ? 'bg-white' : 'bg-gray-50'} ${a.daysUntil <= 7 ? 'font-medium' : ''}`}>
                   <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{dateWithYear(a)}</td>
                   <td className="px-4 py-2 text-church-navy">
                     {a.names}
@@ -212,12 +212,14 @@ export default function AnniversariesView({ data, canEdit = false }) {
             <table className="w-full text-sm">
               <tbody>
                 {rows.map((a, i) => (
-                  <tr key={a.id ?? i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                  <tr key={a.id ?? a.key ?? i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                     <td className="px-4 py-2 text-gray-500 w-28 whitespace-nowrap">{dateWithYear(a)}</td>
                     <td className="px-4 py-2">
                       {a.names}
                       {milestone(a, a.nextYear) && <span className="ml-2 text-xs text-gray-500">{milestone(a, a.nextYear)}</span>}
+                      {a.kind && <span className="ml-2 text-xs text-gray-400">{isAnniversary(a) ? 'anniversary' : 'birthday'}</span>}
                       {a.hideYear && a.year && <span className="ml-2 text-xs text-amber-700">year hidden from members</span>}
+                      {canEdit && a.fromProfile && <span className="ml-2 text-xs text-gray-400">from their profile</span>}
                     </td>
                     {canEdit && a.id !== undefined && (
                       <td className="px-4 py-2 text-right">
