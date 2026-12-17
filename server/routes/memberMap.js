@@ -27,7 +27,7 @@ const { sameHousehold } = require('../lib/people');
 const getPerson = id => db.prepare('SELECT * FROM directory WHERE id = ?').get(id);
 
 function householdOf(person) {
-  return db.prepare('SELECT * FROM directory').all().filter(other => sameHousehold(person, other));
+  return db.prepare('SELECT * FROM directory ORDER BY name ASC').all().filter(other => sameHousehold(person, other));
 }
 
 // The viewer's own household on the map: whether it is shown, and whether they
