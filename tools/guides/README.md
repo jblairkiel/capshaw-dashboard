@@ -10,8 +10,9 @@ node tools/guides/run.js tour          # → tools/guides/output/tour.mp4
 ```
 
 Guides so far: `tour` (three minutes across the portal) and
-`register-and-tour` (joining as a new member: signing up, waiting, being
-approved, and the welcome tour with Work & School filled in).
+`register-and-tour` (joining as a new member, short: signing up, the
+welcome tour's profile step with Work & School filled in, and an outline of
+the menus along the top).
 `.github/workflows/guides.yml` records them on GitHub, one job per guide, when
 a `claude/*video*` branch changes them, or by hand from the Actions tab.
 
