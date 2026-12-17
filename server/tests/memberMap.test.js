@@ -284,3 +284,118 @@ describe('PUT /api/member-map/household/:personId', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(0);
   });
 });
+
+// ─── The map page's own script ────────────────────────────────────────────────
+// Run against a stand-in for Google's map and for the frame's window, so the
+// talk between the map and the grid beside it is checked without a browser.
+
+describe('the map page script', () => {
+  const vm = require('vm');
+  const ORIGIN = 'https://members.capshaw.org';
+  const PINS = [
+    { key: 'a', familyName: 'Harris', members: ['Ray Harris'], address: '1 Oak St', lat: 1, lng: 2 },
+    { key: 'b', familyName: 'Lee',    members: ['Ann Lee'],    address: '5 Elm St', lat: 3, lng: 4 },
+  ];
+
+  function runFrame({ pins = PINS, mapId = '', advanced = false, framed = true } = {}) {
+    const posted = [];
+    const log = [];
+    const markers = [];
+    let onMessage;
+    const parent = { postMessage: (message, origin) => posted.push({ message, origin }) };
+    class LatLngBounds { constructor() { this.points = []; } extend(p) { this.points.push(p); } }
+    class GMap {
+      constructor(el, opts) { this.zoom = opts.zoom; this.opts = opts; }
+      setCenter(p) { log.push(['center', p]); }
+      setZoom(z) { this.zoom = z; log.push(['zoom', z]); }
+      getZoom() { return this.zoom; }
+      fitBounds(b) { log.push(['fit', b.points.length]); }
+      panTo(p) { log.push(['pan', p]); }
+    }
+    class Marker {
+      constructor(o) { Object.assign(this, o); this.onClick = null; markers.push(this); }
+      addListener(_event, fn) { this.onClick = fn; }
+      setMap(m) { this.map = m; }
+    }
+    class Advanced {
+      constructor(o) { Object.assign(this, o); markers.push(this); }
+      addListener(_event, fn) { this.onClick = fn; }
+    }
+    class InfoWindow {
+      setContent(c) { this.content = c; }
+      open(o) { log.push(['open', o.anchor.title]); }
+      close() { log.push(['close']); }
+    }
+    const node = () => ({ children: [], appendChild(c) { this.children.push(c); } });
+    const window = {
+      location: { origin: ORIGIN },
+      addEventListener: (type, fn) => { if (type === 'message') onMessage = fn; },
+    };
+    window.parent = framed ? parent : window;
+    const document = {
+      getElementById: id => (id === 'map-data' ? { textContent: JSON.stringify({ mapId, pins }) } : {}),
+      createElement: node,
+    };
+    const google = { maps: { Map: GMap, Marker, InfoWindow, LatLngBounds, marker: advanced ? { AdvancedMarkerElement: Advanced } : undefined } };
+    vm.runInContext(router.FRAME_SCRIPT, vm.createContext({ window, document, google, encodeURIComponent, JSON, Array }));
+    window.initMemberMap();
+    const send = (data, { origin = ORIGIN, source = parent } = {}) => onMessage({ data, origin, source });
+    return { posted, log, markers, send };
+  }
+
+  test('says it is ready, fits every pin, and tells the tab which pin was clicked', () => {
+    const f = runFrame();
+    expect(f.posted).toEqual([{ message: { type: 'member-map:ready' }, origin: ORIGIN }]);
+    expect(f.log).toEqual([['fit', 2]]);
+    f.markers[1].onClick();
+    expect(f.log.at(-1)).toEqual(['open', 'Lee']);
+    expect(f.posted.at(-1).message).toEqual({ type: 'member-map:selected', key: 'b' });
+  });
+
+  test('opens a household the tab asks for, closer in only when it has to', () => {
+    const f = runFrame();
+    f.send({ type: 'member-map:focus', key: 'a' });
+    expect(f.log.slice(-3)).toEqual([['pan', { lat: 1, lng: 2 }], ['zoom', 15], ['open', 'Harris']]);
+    f.send({ type: 'member-map:focus', key: 'b' });
+    expect(f.log.slice(-2)).toEqual([['pan', { lat: 3, lng: 4 }], ['open', 'Lee']]);
+  });
+
+  test('shows only the pins the tab is searching for, and all of them again after', () => {
+    const f = runFrame();
+    f.send({ type: 'member-map:filter', keys: ['a'] });
+    expect(f.markers.map(m => !!m.map)).toEqual([true, false]);
+    expect(f.log.slice(-3)).toEqual([['close'], ['center', { lat: 1, lng: 2 }], ['zoom', 15]]);
+    const before = f.log.length;
+    f.send({ type: 'member-map:focus', key: 'b' });          // hidden: left alone
+    expect(f.log.length).toBe(before);
+    f.send({ type: 'member-map:filter', keys: [] });
+    expect(f.markers.map(m => !!m.map)).toEqual([false, false]);
+    expect(f.log.at(-1)).toEqual(['close']);
+    f.send({ type: 'member-map:filter', keys: null });
+    expect(f.markers.map(m => !!m.map)).toEqual([true, true]);
+    expect(f.log.at(-1)).toEqual(['fit', 2]);
+  });
+
+  test('the newer pins are hidden through their map too', () => {
+    const f = runFrame({ mapId: 'map-1', advanced: true });
+    f.send({ type: 'member-map:filter', keys: ['b'] });
+    expect(f.markers.map(m => !!m.map)).toEqual([false, true]);
+  });
+
+  test('ignores other sites, other windows, and anything it does not know', () => {
+    const f = runFrame();
+    const before = f.log.length;
+    f.send({ type: 'member-map:focus', key: 'a' }, { origin: 'https://elsewhere.example' });
+    f.send({ type: 'member-map:focus', key: 'a' }, { source: {} });
+    f.send(null);
+    f.send({ type: 'member-map:focus', key: 'nobody' });
+    f.send({ type: 'something-else' });
+    expect(f.log.length).toBe(before);
+  });
+
+  test('opened on its own, it tells nobody', () => {
+    const f = runFrame({ framed: false, pins: [] });
+    expect(f.posted).toEqual([]);
+    expect(f.log).toEqual([]);
+  });
+});

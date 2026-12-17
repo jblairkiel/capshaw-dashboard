@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 // The directory's Member Map tab: each household with a street address as a
 // pin on a Google map (GET /api/member-map). The map itself is a small page of
@@ -8,6 +8,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 // The server looks addresses up a few at a time, so the first visit after an
 // import asks again until every one has been tried. Without a Google key the
 // tab still lists every household with a link that opens it in Google Maps.
+//
+// With a key there are three layouts: the map, a grid of household cards, or
+// both side by side (the default; stacked on a phone). The two talk by
+// message, only with the frame on this site: picking a card opens that home
+// on the map, clicking a pin picks its card, and the search keeps only the
+// matching pins. The choice of layout is remembered on this device.
 
 const API = '/api/member-map';
 // Each call looks up 25 addresses, so this covers a directory of a few
@@ -15,6 +21,55 @@ const API = '/api/member-map';
 const MAX_ROUNDS = 20;
 
 const mapsSearchUrl = address => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+const directionsUrl = address => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+
+const LAYOUTS = [['both', 'Map + Grid'], ['map', 'Map'], ['grid', 'Grid']];
+const LAYOUT_KEY = 'memberMap.layout';
+function rememberedLayout() {
+  try {
+    const saved = localStorage.getItem(LAYOUT_KEY);
+    return LAYOUTS.some(([id]) => id === saved) ? saved : 'both';
+  } catch { return 'both'; }
+}
+function rememberLayout(layout) {
+  try { localStorage.setItem(LAYOUT_KEY, layout); } catch { /* storage off */ }
+}
+
+const matches = (household, words) => {
+  if (!words) return true;
+  const text = [household.familyName, ...household.members, household.address].join(' ').toLowerCase();
+  return words.split(/\s+/).every(word => text.includes(word));
+};
+
+function HouseholdCard({ household, placed, selected, onShow, cardRef }) {
+  return (
+    <li
+      ref={cardRef}
+      aria-current={selected ? 'true' : undefined}
+      className={`rounded-lg border bg-white px-3 py-2 ${selected ? 'border-church-gold ring-2 ring-church-gold/40' : 'border-gray-200'}`}
+    >
+      <p className="text-sm font-medium text-church-navy">{household.familyName} Family</p>
+      <p className="text-xs text-gray-500">{household.members.join(', ')}</p>
+      <p className="text-xs text-gray-500">{household.address}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
+        {onShow && placed && (
+          <button
+            type="button"
+            onClick={() => onShow(household.key)}
+            className="font-medium text-church-navy hover:underline"
+            aria-label={`Show the ${household.familyName} family on the map`}
+          >
+            Show on map
+          </button>
+        )}
+        {!placed && <span className="text-gray-400">Not on the map yet</span>}
+        <a href={directionsUrl(household.address)} target="_blank" rel="noopener noreferrer" className="text-church-navy hover:underline">
+          Directions
+        </a>
+      </div>
+    </li>
+  );
+}
 
 function HouseholdList({ households }) {
   return (
@@ -61,7 +116,12 @@ export default function MemberMap() {
   const [saving,  setSaving]  = useState(false);
   // Bumped when the pins change, so the frame loads the new set.
   const [frameVersion, setFrameVersion] = useState(0);
-  const alive = useRef(true);
+  const [layout,   setLayoutState] = useState(rememberedLayout);
+  const [search,   setSearch]   = useState('');
+  const [selected, setSelected] = useState(null);
+  const alive    = useRef(true);
+  const frameRef = useRef(null);
+  const cards    = useRef({});
 
   const load = useCallback(async () => {
     setError('');
@@ -106,6 +166,54 @@ export default function MemberMap() {
     }
   }
 
+  // The search box is only shown with the grid, so it only narrows the map then.
+  const words = layout === 'map' ? '' : search.trim().toLowerCase();
+  const households = useMemo(() => data?.households || [], [data]);
+  const shown = useMemo(() => households.filter(h => matches(h, words)), [households, words]);
+  const placed = useMemo(() => new Set((data?.pins || []).map(p => p.key)), [data]);
+  const filterKeys = words ? shown.map(h => h.key) : null;
+  const filterJson = JSON.stringify(filterKeys);
+
+  // Only to the map frame, and only as this site.
+  const tellMap = useCallback(message => {
+    frameRef.current?.contentWindow?.postMessage(message, window.location.origin);
+  }, []);
+
+  // What the map should be showing, sent again whenever the frame (re)loads.
+  const wanted = useRef({ filter: null, selected: null });
+  wanted.current = { filter: filterKeys, selected };
+
+  useEffect(() => {
+    function onMessage(event) {
+      const frame = frameRef.current?.contentWindow;
+      if (!frame || event.origin !== window.location.origin || event.source !== frame) return;
+      const message = event.data || {};
+      if (message.type === 'member-map:ready') {
+        if (wanted.current.filter) tellMap({ type: 'member-map:filter', keys: wanted.current.filter });
+        if (wanted.current.selected) tellMap({ type: 'member-map:focus', key: wanted.current.selected });
+      } else if (message.type === 'member-map:selected' && typeof message.key === 'string') {
+        setSelected(message.key);
+        cards.current[message.key]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [tellMap]);
+
+  useEffect(() => {
+    tellMap({ type: 'member-map:filter', keys: JSON.parse(filterJson) });
+  }, [filterJson, tellMap]);
+
+  function showOnMap(key) {
+    setSelected(key);
+    tellMap({ type: 'member-map:focus', key });
+  }
+
+  function chooseLayout(next) {
+    setLayoutState(next);
+    rememberLayout(next);
+  }
+
   if (!data) {
     return error
       ? <p className="text-sm text-red-600">{error}</p>
@@ -116,7 +224,9 @@ export default function MemberMap() {
       );
   }
 
-  const { configured, pins, households, notFound, pending, hidden, problem, mine, canKeep } = data;
+  const { configured, pins, notFound, pending, hidden, problem, mine, canKeep } = data;
+  const withMap  = layout !== 'grid';
+  const withGrid = layout !== 'map';
 
   return (
     <div className="space-y-3">
@@ -147,12 +257,66 @@ export default function MemberMap() {
               {canKeep ? `Google would not look up the rest of the addresses: ${problem}` : 'Some homes cannot be placed on the map right now.'}
             </p>
           )}
-          <iframe
-            key={frameVersion}
-            title="Member Map"
-            src={`${API}/frame?v=${frameVersion}`}
-            className="w-full h-[70vh] min-h-[360px] rounded-lg border border-gray-200 bg-gray-50"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Layout" className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+              {LAYOUTS.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={layout === id}
+                  onClick={() => chooseLayout(id)}
+                  className={`px-3 py-1 text-xs rounded-md ${layout === id ? 'bg-church-navy text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {withGrid && (
+              <input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search by name or street"
+                aria-label="Search the Member Map"
+                className="flex-1 min-w-[12rem] border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
+              />
+            )}
+          </div>
+          {withGrid && words && (
+            <p className="text-xs text-gray-400">
+              {shown.length === 0 ? 'No homes match that search.' : `Showing ${shown.length} of ${households.length} ${households.length === 1 ? 'home' : 'homes'}`}
+            </p>
+          )}
+          <div className={withMap && withGrid ? 'flex flex-col-reverse gap-3 lg:grid lg:grid-cols-5' : ''}>
+            {withGrid && (
+              <ul
+                aria-label="Households"
+                className={withMap
+                  ? 'lg:col-span-2 space-y-2 lg:h-[70vh] lg:overflow-y-auto lg:pr-1'
+                  : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-3'}
+              >
+                {shown.map(h => (
+                  <HouseholdCard
+                    key={h.key}
+                    household={h}
+                    placed={placed.has(h.key)}
+                    selected={selected === h.key}
+                    onShow={withMap ? showOnMap : null}
+                    cardRef={el => { cards.current[h.key] = el; }}
+                  />
+                ))}
+              </ul>
+            )}
+            {withMap && (
+              <iframe
+                ref={frameRef}
+                key={frameVersion}
+                title="Member Map"
+                src={`${API}/frame?v=${frameVersion}`}
+                className={`w-full rounded-lg border border-gray-200 bg-gray-50 ${withGrid ? 'h-[50vh] lg:h-[70vh] lg:col-span-3' : 'h-[70vh]'} min-h-[360px]`}
+              />
+            )}
+          </div>
           {canKeep && notFound.length > 0 && (
             <div className="space-y-1">
               <p className="text-xs text-gray-500">
