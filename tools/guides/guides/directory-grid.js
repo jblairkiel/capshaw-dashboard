@@ -53,13 +53,13 @@ module.exports = {
       ready: ({ page }) => page.getByRole('tab', { name: 'Data grid' }),
       async run({ d, page, facts }) {
         await d.caption({ chip: 'MEMBER DIRECTORY', title: 'A grid of everyone', text: 'Whoever looks after the directory gets a Data grid tab: every person, one row each, every detail in a column.' });
-        // The portal refreshes the church site's lists just after it opens,
-        // which redraws the directory on its first tab. Wait for that, and
-        // press again if the first press was lost to it.
+        // Wait for the directory to finish loading, and press again (without
+        // the cursor) if the first press did not open the grid.
         await page.getByText(/\d+ families/).waitFor({ timeout: 15000 });
         await d.hold(2000);
         for (let tries = 1; ; tries++) {
-          await d.click(page.getByRole('tab', { name: 'Data grid' }));
+          const tab = page.getByRole('tab', { name: 'Data grid' });
+          if (tries === 1) await d.click(tab); else await tab.click();
           try {
             await page.getByRole('tab', { name: /All people/ }).waitFor({ timeout: 5000 });
             break;
