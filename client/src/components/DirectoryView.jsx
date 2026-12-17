@@ -4,6 +4,7 @@ import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref } from '../lib/phone';
 import WorkSchoolEditor from './WorkSchoolEditor';
+import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import FindByWork from './FindByWork';
 
 // Adding somebody to the directory and removing them go through /api/records,
@@ -172,6 +173,12 @@ function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
           {person && (
             <div className="pt-4 border-t border-gray-100">
               <WorkSchoolEditor person={person} onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />
+            </div>
+          )}
+
+          {person && (
+            <div className="pt-4 border-t border-gray-100">
+              <BirthdayAnniversaryEditor person={person} onSaved={setPerson} />
             </div>
           )}
 
