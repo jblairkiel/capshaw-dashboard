@@ -1,6 +1,8 @@
-// Member Directory → Data grid, for whoever looks after the directory: the
-// report tabs, editing many people at once, the review before saving, marking
-// somebody "not applicable", and undo.
+// Member Directory → Data validation, for whoever looks after the directory:
+// the report tabs, editing many people at once, the review before saving,
+// marking somebody "not applicable", undo, and the email asking members to
+// update their details. The guide runs with no mail server, so that email
+// only reaches the sample site's outbox.
 //
 // Everything shown is the app's sample data. prepare() blanks a few emails
 // and genders first (through the grid itself), so the No email and Gender not
@@ -8,13 +10,13 @@
 // birthdays and work out.
 
 module.exports = {
-  description: 'The Member Directory data grid and its validation reports',
+  description: 'Member Directory data validation: the grid, its reports, and the update email',
   pace: 0.9,
 
   cards: {
     title: {
       kicker: 'MEMBER DIRECTORY',
-      heading: 'The data grid',
+      heading: 'Data validation',
       sub: 'Fill in the gaps for many people at once',
       note: 'All names and details shown are sample data.',
     },
@@ -23,7 +25,7 @@ module.exports = {
       items: [
         'Everyone in one grid', 'A tab for each kind of gap', 'Change many people at once',
         'Paste from a spreadsheet', 'Review before saving', 'Undo the last save',
-        'Mark "not applicable"', 'Download any report',
+        'Mark "not applicable"', 'Download any report', 'Email members to update',
       ],
       note: 'For whoever looks after the Member Directory, and admins.',
     },
@@ -50,15 +52,15 @@ module.exports = {
       name: 'grid',
       device: 'desktop',
       start: '/?page=directory',
-      ready: ({ page }) => page.getByRole('tab', { name: 'Data grid' }),
+      ready: ({ page }) => page.getByRole('tab', { name: 'Data validation' }),
       async run({ d, page, facts }) {
-        await d.caption({ chip: 'MEMBER DIRECTORY', title: 'A grid of everyone', text: 'Whoever looks after the directory gets a Data grid tab: every person, one row each, every detail in a column.' });
+        await d.caption({ chip: 'MEMBER DIRECTORY', title: 'A grid of everyone', text: 'Whoever looks after the directory gets a Data validation tab: every person, one row each, every detail in a column.' });
         // Wait for the directory to finish loading, and press again (without
         // the cursor) if the first press did not open the grid.
         await page.getByText(/\d+ families/).waitFor({ timeout: 15000 });
         await d.hold(2000);
         for (let tries = 1; ; tries++) {
-          const tab = page.getByRole('tab', { name: 'Data grid' });
+          const tab = page.getByRole('tab', { name: 'Data validation' });
           if (tries === 1) await d.click(tab); else await tab.click();
           try {
             await page.getByRole('tab', { name: /All people/ }).waitFor({ timeout: 5000 });
@@ -155,6 +157,27 @@ module.exports = {
         await d.callout(page.getByRole('link', { name: 'Download' }), 'Any tab as a spreadsheet', { where: 'below' });
         await d.caption({ chip: 'DOWNLOAD', title: 'Take a report with you', text: 'Download gives the tab you are on as an Excel file, to work through a list away from the screen.' });
         await d.hold(2800);
+        await d.clear();
+
+        // ── Ask members to update ─────────────────────────────────────────
+        d.mark('update-email');
+        await d.click(page.getByRole('tab', { name: /All people/ }));
+        await d.caption({ chip: 'UPDATE EMAIL', title: 'Ask members to check their details', text: 'One email to everyone in the directory, or only the people on the report you are looking at. Each says what is missing for that person and links to their profile.' });
+        await d.click(page.getByRole('button', { name: 'Email members to update' }));
+        const dialog = page.getByRole('dialog');
+        await dialog.getByText(/It goes to \d+ address/).waitFor({ timeout: 15000 });
+        await d.callout(dialog.getByText(/It goes to \d+ address/), 'How many addresses, and who has none', { where: 'below' });
+        await d.hold(2400);
+        await d.clear();
+        await d.click(dialog.getByLabel(/A note at the top/));
+        await d.type('We are printing a new directory in the spring.', 40);
+        await d.click(dialog.getByText('See the email'));
+        await d.hold(3000);
+        await d.click(dialog.getByRole('button', { name: /^Send to \d+ address/ }));
+        await page.getByText(/^Queued the email to \d+ address/).waitFor({ timeout: 15000 });
+        await d.callout(page.getByText(/^Last emailed /), 'When the last one went out, and by whom', { where: 'below' });
+        await d.caption({ chip: 'TRACKED', title: 'Know when you last asked', text: 'The tab shows when the last update email went out, who sent it and how many it reached.' });
+        await d.hold(3000);
         await d.clear();
       },
     },

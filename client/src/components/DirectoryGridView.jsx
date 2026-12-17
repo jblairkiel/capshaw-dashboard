@@ -3,10 +3,10 @@ import Dialog from './Dialog';
 import { useIsPhone } from '../lib/useMediaQuery';
 import {
   keyOf, valueOf, stage, changesFrom, pasteEdits, fillDownEdits, visibleRows,
-  display, rangeIds, loadColumns, saveColumns,
+  display, rangeIds, loadColumns, saveColumns, lastEmailedText,
 } from '../lib/directoryGrid';
 
-// ─── Member Directory → Data grid ────────────────────────────────────────────
+// ─── Member Directory → Data validation ──────────────────────────────────────
 //
 // For whoever looks after the directory: everybody's details in one grid, to
 // edit many people at once, and a tab for each validation report (No
@@ -49,6 +49,7 @@ export default function DirectoryGridView() {
   const [notice,   setNotice]   = useState(null);
   const [marking,  setMarking]  = useState(null);
   const [limit,    setLimit]    = useState(PAGE);
+  const [emailing, setEmailing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +87,7 @@ export default function DirectoryGridView() {
   if (isPhone) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-gray-500">The data grid needs a wider screen to edit. Here is what each report counts.</p>
+        <p className="text-sm text-gray-500">Data validation needs a wider screen to edit. Here is what each report counts.</p>
         <ul className="divide-y divide-gray-100 text-sm">
           {data.reports.map(r => (
             <li key={r.id} className="flex justify-between py-2">
@@ -261,6 +262,7 @@ export default function DirectoryGridView() {
             Undo last save
           </button>
         )}
+        <button onClick={() => setEmailing(true)} className="btn-secondary text-sm">Email members to update</button>
         <span className="flex-1" />
         {stagedCount > 0 && (
           <>
@@ -269,6 +271,8 @@ export default function DirectoryGridView() {
           </>
         )}
       </div>
+
+      <p className="text-xs text-gray-500">{lastEmailedText(data.lastUpdateEmail)}</p>
 
       {chooser && !report && (
         <fieldset className="flex flex-wrap gap-3 text-xs border border-gray-200 rounded-lg p-2">
@@ -387,6 +391,18 @@ export default function DirectoryGridView() {
         </button>
       )}
 
+      {emailing && (
+        <UpdateEmailDialog
+          report={report}
+          onClose={() => setEmailing(false)}
+          onSent={j => {
+            setEmailing(false);
+            setData(d => ({ ...d, lastUpdateEmail: j.send }));
+            setNotice({ tone: 'good', text: `Queued the email to ${plural(j.queued, 'address', 'addresses')}${j.send.testMode ? ', in test mode' : ''}.` });
+          }}
+        />
+      )}
+
       {reviewing && (
         <Dialog title="Review changes" subtitle={plural(review.length, 'change', 'changes')} onClose={() => setReviewing(false)}>
           <table className="w-full text-sm mb-4">
@@ -413,5 +429,94 @@ export default function DirectoryGridView() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+// The "please check your details" email: who it would reach, an optional note,
+// the email itself, and when it last went out. On a report tab it can go to
+// just the people on that report.
+function UpdateEmailDialog({ report, onClose, onSent }) {
+  const [scope,   setScope]   = useState(report ? report.id : '');
+  const [note,    setNote]    = useState('');
+  const [preview, setPreview] = useState(null);
+  const [error,   setError]   = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setPreview(null);
+    fetch(`${API}/update-email?report=${encodeURIComponent(scope)}`, { credentials: 'include' })
+      .then(r => r.json())
+      .then(j => { if (!live) return; if (j.success) { setPreview(j); setError(''); } else setError(j.error); })
+      .catch(err => { if (live) setError(err.message || 'Could not count who it would reach'); });
+    return () => { live = false; };
+  }, [scope]);
+
+  async function sendIt() {
+    setSending(true);
+    try {
+      const j = await send(`${API}/update-email`, 'POST', { report: scope, note });
+      if (!j.success) throw new Error(j.error);
+      onSent(j);
+    } catch (err) {
+      setError(err.message || 'The email was not sent');
+      setSending(false);
+    }
+  }
+
+  const n = preview?.addresses || 0;
+  return (
+    <Dialog title="Email members to update their details" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <fieldset className="space-y-1">
+          <legend className="text-xs text-gray-500">Send to</legend>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="update-scope" checked={scope === ''} onChange={() => setScope('')} />
+            Everyone in the directory
+          </label>
+          {report && (
+            <label className="flex items-center gap-2">
+              <input type="radio" name="update-scope" checked={scope === report.id} onChange={() => setScope(report.id)} />
+              Only the people on {report.label}
+            </label>
+          )}
+        </fieldset>
+
+        {preview ? (
+          <div className="space-y-1">
+            <p>It goes to {plural(preview.addresses, 'address', 'addresses')}, for {plural(preview.people, 'person', 'people')}. A household that shares an address gets one email.</p>
+            {preview.noEmail > 0 && (
+              <p className="text-gray-500">{plural(preview.noEmail, 'person has', 'people have')} no email address and will not get it.</p>
+            )}
+            {preview.testMode && (
+              <p className="text-amber-700">Test mode is on, so every copy goes to the test address instead of to members.</p>
+            )}
+            <p className="text-gray-500">{lastEmailedText(preview.last)}.</p>
+          </div>
+        ) : !error && <p className="text-gray-400">Counting who it would reach…</p>}
+
+        <label className="block">
+          <span className="text-xs text-gray-500">A note at the top (optional)</span>
+          <textarea value={note} onChange={e => setNote(e.target.value)} rows={3} maxLength={1000} className="input-field w-full text-sm" />
+        </label>
+
+        {preview?.sample && (
+          <details>
+            <summary className="cursor-pointer text-xs text-gray-500">See the email</summary>
+            <p className="mt-1 text-xs font-medium">{preview.sample.subject}</p>
+            <pre className="mt-1 whitespace-pre-wrap text-xs bg-gray-50 rounded p-2">{note.trim() ? `${note.trim()}\n\n` : ''}{preview.sample.body}</pre>
+          </details>
+        )}
+
+        {error && <p className="text-red-600">{error}</p>}
+
+        <div className="flex justify-end gap-2">
+          <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
+          <button onClick={sendIt} disabled={!n || sending} className="btn-primary text-sm">
+            {sending ? 'Sending…' : `Send to ${plural(n, 'address', 'addresses')}`}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

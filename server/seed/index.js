@@ -92,6 +92,7 @@ const NOT_FILLED = {
   seed_records: 'The record of what sample data made.',
   directory_grid_saves: 'Each save from the directory data grid, kept so it can be undone. Made-up saves would offer to undo changes nobody made.',
   directory_report_waivers: 'People the directory keeper marked not applicable on a report. Made-up marks would hide the gaps the reports exist to show.',
+  directory_update_mails: 'Each profile update email sent from Data validation. A made-up one would say members were emailed when nobody was.',
 };
 
 // ─── Made-up but plausible ────────────────────────────────────────────────────
