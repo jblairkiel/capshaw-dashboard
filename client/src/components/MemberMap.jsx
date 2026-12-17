@@ -14,6 +14,9 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 // message, only with the frame on this site: picking a card opens that home
 // on the map, clicking a pin picks its card, and the search keeps only the
 // matching pins. The choice of layout is remembered on this device.
+//
+// The church's buildings have pins of their own, which the search never hides,
+// and a key above the map that opens each one.
 
 const API = '/api/member-map';
 // Each call looks up 25 addresses, so this covers a directory of a few
@@ -92,6 +95,34 @@ function HouseholdList({ households }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// The same colours as the church pins on the map.
+const BUILDING_COLOURS = { current: '#1e3a5f', other: '#b7791f' };
+
+function ChurchBuildings({ places, onShow }) {
+  if (!places.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600" aria-label="Church buildings" role="group">
+      {places.map(building => (
+        <button
+          key={building.key}
+          type="button"
+          onClick={() => onShow(building.key)}
+          className="inline-flex items-center gap-1.5 hover:underline"
+          aria-label={`Show the ${building.name} on the map`}
+        >
+          <span
+            aria-hidden="true"
+            className="inline-block h-3 w-3 rounded-full border border-white shadow"
+            style={{ backgroundColor: building.current ? BUILDING_COLOURS.current : BUILDING_COLOURS.other }}
+          />
+          <span className="font-medium text-church-navy">{building.name}</span>
+          <span className="text-gray-400">{building.note}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -225,6 +256,7 @@ export default function MemberMap() {
   }
 
   const { configured, pins, notFound, pending, hidden, problem, mine, canKeep } = data;
+  const places = data.places || [];
   const withMap  = layout !== 'grid';
   const withGrid = layout !== 'map';
 
@@ -287,6 +319,7 @@ export default function MemberMap() {
               {shown.length === 0 ? 'No homes match that search.' : `Showing ${shown.length} of ${households.length} ${households.length === 1 ? 'home' : 'homes'}`}
             </p>
           )}
+          {withMap && <ChurchBuildings places={places} onShow={showOnMap} />}
           <div className={withMap && withGrid ? 'flex flex-col-reverse gap-3 lg:grid lg:grid-cols-5' : ''}>
             {withGrid && (
               <ul

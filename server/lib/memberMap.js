@@ -30,6 +30,13 @@ const KEEP_DAYS = 30;
 const LOOKUPS_PER_REQUEST = 25;
 const GEOCODE_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 
+// The church's own buildings, shown on the map with pins of their own (never
+// hidden by the search). `current` marks where the church meets now.
+const CHURCH_BUILDINGS = [
+  { key: 'church:harvest', name: 'Harvest building', note: 'Where we meet now', address: '8941 Wall Triana Hwy, Harvest, AL 35749', current: true },
+  { key: 'church:sanderson', name: 'New building', note: '15883 Sanderson Road', address: '15883 Sanderson Road, Harvest, AL 35749', current: false },
+];
+
 function config(env = process.env) {
   const browserKey = (env.GOOGLE_MAPS_API_KEY || '').trim();
   const geocodingKey = (env.GOOGLE_MAPS_GEOCODING_KEY || '').trim() || browserKey;
@@ -123,14 +130,15 @@ function forgetStale(now) {
 // (none at all when the map is not set up or `locate` is false), then says
 // where every shown household is, which could not be found, and how many are
 // still to look up.
-async function mapData({ locate = true, limit = LOOKUPS_PER_REQUEST, env = process.env, fetchImpl, now = Date.now() } = {}) {
+async function mapData({ locate = true, limit = LOOKUPS_PER_REQUEST, env = process.env, fetchImpl, now = Date.now(), buildings = CHURCH_BUILDINGS } = {}) {
   const settings = config(env);
   forgetStale(now);
   const { shown, hidden } = households();
 
   let problem = '';
   if (settings.configured && locate) {
-    const missing = [...new Set(shown.map(h => h.address))].filter(q => !cached(q));
+    // The church's buildings first, so they are on the map from the first visit.
+    const missing = [...new Set([...buildings.map(b => b.address), ...shown.map(h => h.address)])].filter(q => !cached(q));
     for (const query of missing.slice(0, limit)) {
       const result = await geocode(query, settings.geocodingKey, fetchImpl);
       if (result.status === 'error') { problem = result.message; break; }
@@ -148,9 +156,17 @@ async function mapData({ locate = true, limit = LOOKUPS_PER_REQUEST, env = proce
     else pending++;
   }
 
+  // A building Google has not placed yet is simply left off until it has.
+  const places = [];
+  for (const building of buildings) {
+    const row = cached(building.address);
+    if (row?.status === 'ok') places.push({ ...building, lat: row.lat, lng: row.lng });
+  }
+
   return {
     configured: settings.configured,
     mapId: settings.mapId,
+    places,
     households: shown,
     pins,
     notFound,
@@ -180,6 +196,7 @@ function setHidden(household, hidden) {
 module.exports = {
   KEEP_DAYS,
   LOOKUPS_PER_REQUEST,
+  CHURCH_BUILDINGS,
   config,
   queryOf,
   households,

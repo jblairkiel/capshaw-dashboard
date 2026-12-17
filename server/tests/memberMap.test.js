@@ -130,35 +130,58 @@ describe('mapData', () => {
     const fetchImpl = jest.fn()
       .mockReturnValueOnce(answer(ok(34.9, -86.6)))
       .mockReturnValueOnce(answer({ status: 'ZERO_RESULTS' }));
-    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    const data = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl.mock.calls[0][0]).toContain('key=server-key');
     expect(data.pins).toEqual([expect.objectContaining({ familyName: 'Harris', lat: 34.9, lng: -86.6 })]);
     expect(data.notFound).toEqual([expect.objectContaining({ familyName: 'Lee' })]);
     expect(data.pending).toBe(0);
 
-    const again = await memberMap.mapData({ env: ENV, fetchImpl });
+    const again = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(again.pins).toHaveLength(1);
   });
 
   test('a few at a time: the rest are left pending', async () => {
     const fetchImpl = jest.fn(() => answer(ok(1, 1)));
-    const data = await memberMap.mapData({ env: ENV, fetchImpl, limit: 1 });
+    const data = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl, limit: 1 });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(data.pending).toBe(1);
-    const locateOff = await memberMap.mapData({ env: ENV, fetchImpl, locate: false });
+    const locateOff = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl, locate: false });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(locateOff.pending).toBe(1);
   });
 
   test('a refusal stops the lookups, is reported, and is not kept', async () => {
     const fetchImpl = jest.fn(() => answer({ status: 'REQUEST_DENIED', error_message: 'Referer restricted' }));
-    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    const data = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(data.problem).toBe('Referer restricted');
     expect(data.pending).toBe(2);
     expect(db.prepare('SELECT COUNT(*) AS n FROM geocodes').get().n).toBe(0);
+  });
+
+  test('the church buildings are looked up first and shown once placed', async () => {
+    const buildings = [
+      { key: 'church:a', name: 'A', note: 'Now', address: '1 Church Rd', current: true },
+      { key: 'church:b', name: 'B', note: 'Later', address: '2 Church Rd', current: false },
+    ];
+    const fetchImpl = jest.fn()
+      .mockReturnValueOnce(answer(ok(34.7, -86.7)))
+      .mockReturnValueOnce(answer({ status: 'ZERO_RESULTS' }))
+      .mockReturnValue(answer(ok(1, 1)));
+    const data = await memberMap.mapData({ env: ENV, buildings, fetchImpl });
+    expect(fetchImpl.mock.calls[0][0]).toContain('1%20Church%20Rd');
+    expect(fetchImpl.mock.calls[1][0]).toContain('2%20Church%20Rd');
+    expect(data.places).toEqual([{ ...buildings[0], lat: 34.7, lng: -86.7 }]);
+    // Not counted as homes, found or not.
+    expect(data.notFound).toEqual([]);
+    expect(data.pins).toHaveLength(2);
+  });
+
+  test('the church buildings are the Harvest building and the new one on Sanderson Road', () => {
+    expect(memberMap.CHURCH_BUILDINGS.map(b => [b.key, b.current])).toEqual([['church:harvest', true], ['church:sanderson', false]]);
+    expect(memberMap.CHURCH_BUILDINGS[1].address).toContain('15883 Sanderson Road');
   });
 
   test('positions older than 30 days are dropped and looked up again', async () => {
@@ -167,7 +190,7 @@ describe('mapData', () => {
     db.prepare("INSERT INTO geocodes (query, status, lat, lng, geocoded_at) VALUES (?, 'ok', 2, 2, datetime('now', '-29 days'))")
       .run('5 Elm St, 35750');
     const fetchImpl = jest.fn(() => answer(ok(9, 9)));
-    const data = await memberMap.mapData({ env: ENV, fetchImpl });
+    const data = await memberMap.mapData({ env: ENV, buildings: [], fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(data.pins.find(p => p.familyName === 'Harris')).toMatchObject({ lat: 9 });
     expect(data.pins.find(p => p.familyName === 'Lee')).toMatchObject({ lat: 2 });
@@ -204,9 +227,11 @@ describe('GET /api/member-map', () => {
     await request(buildApp(MEMBER)).get('/api/member-map?locate=0');
     expect(spy).not.toHaveBeenCalled();
     const res = await request(buildApp(KEEPER)).get('/api/member-map');
-    expect(spy).toHaveBeenCalledTimes(2);
+    // The two church buildings, then the two households.
+    expect(spy).toHaveBeenCalledTimes(4);
     expect(res.body).toMatchObject({ configured: true, canKeep: true, mine: null });
     expect(res.body.pins).toHaveLength(2);
+    expect(res.body.places.map(p => p.key)).toEqual(['church:harvest', 'church:sanderson']);
   });
 
   test('somebody with no address has no household to show or hide', async () => {
@@ -297,7 +322,12 @@ describe('the map page script', () => {
     { key: 'b', familyName: 'Lee',    members: ['Ann Lee'],    address: '5 Elm St', lat: 3, lng: 4 },
   ];
 
-  function runFrame({ pins = PINS, mapId = '', advanced = false, framed = true } = {}) {
+  const PLACES = [
+    { key: 'church:harvest', name: 'Harvest building', note: 'Where we meet now', address: '1 Church Rd', current: true, lat: 5, lng: 6 },
+    { key: 'church:sanderson', name: 'New building', note: '15883 Sanderson Road', address: '2 Church Rd', current: false, lat: 7, lng: 8 },
+  ];
+
+  function runFrame({ pins = PINS, places, mapId = '', advanced = false, pinElement = false, framed = true } = {}) {
     const posted = [];
     const log = [];
     const markers = [];
@@ -321,6 +351,8 @@ describe('the map page script', () => {
       constructor(o) { Object.assign(this, o); markers.push(this); }
       addListener(_event, fn) { this.onClick = fn; }
     }
+    class Point { constructor(x, y) { this.x = x; this.y = y; } }
+    class PinElement { constructor(o) { this.options = o; this.element = { pin: o }; } }
     class InfoWindow {
       setContent(c) { this.content = c; }
       open(o) { log.push(['open', o.anchor.title]); }
@@ -333,15 +365,54 @@ describe('the map page script', () => {
     };
     window.parent = framed ? parent : window;
     const document = {
-      getElementById: id => (id === 'map-data' ? { textContent: JSON.stringify({ mapId, pins }) } : {}),
+      getElementById: id => (id === 'map-data' ? { textContent: JSON.stringify({ mapId, pins, places }) } : {}),
       createElement: node,
     };
-    const google = { maps: { Map: GMap, Marker, InfoWindow, LatLngBounds, marker: advanced ? { AdvancedMarkerElement: Advanced } : undefined } };
+    const markerLibrary = advanced ? { AdvancedMarkerElement: Advanced, ...(pinElement ? { PinElement } : {}) } : undefined;
+    const google = { maps: { Map: GMap, Marker, Point, InfoWindow, LatLngBounds, marker: markerLibrary } };
     vm.runInContext(router.FRAME_SCRIPT, vm.createContext({ window, document, google, encodeURIComponent, JSON, Array }));
     window.initMemberMap();
     const send = (data, { origin = ORIGIN, source = parent } = {}) => onMessage({ data, origin, source });
     return { posted, log, markers, send };
   }
+
+  test('the church buildings get pins of their own, framed with the homes', () => {
+    const f = runFrame({ places: PLACES });
+    expect(f.log).toEqual([['fit', 4]]);
+    const [harvest, sanderson] = f.markers;
+    expect(harvest).toMatchObject({ title: 'Harvest building', zIndex: 1000 });
+    expect(harvest.icon).toMatchObject({ fillColor: '#1e3a5f', anchor: { x: 12, y: 24 } });
+    expect(sanderson.icon.fillColor).toBe('#b7791f');
+    expect(f.markers[2].icon).toBeUndefined();
+    const posted = f.posted.length;
+    sanderson.onClick();
+    expect(f.log.at(-1)).toEqual(['open', 'New building']);
+    expect(f.posted.length).toBe(posted);                     // not a household
+  });
+
+  test('the tab can open a church building, and the search never hides one', () => {
+    const f = runFrame({ places: PLACES });
+    f.send({ type: 'member-map:focus', key: 'church:harvest' });
+    expect(f.log.slice(-3)).toEqual([['pan', { lat: 5, lng: 6 }], ['zoom', 15], ['open', 'Harvest building']]);
+    f.send({ type: 'member-map:filter', keys: ['b'] });
+    expect(f.markers.map(m => !!m.map)).toEqual([true, true, false, true]);
+    expect(f.log.slice(-2)).toEqual([['center', { lat: 3, lng: 4 }], ['zoom', 15]]);
+    f.send({ type: 'member-map:focus', key: 'church:sanderson' });
+    expect(f.log.at(-1)).toEqual(['open', 'New building']);
+    f.send({ type: 'member-map:filter', keys: null });
+    expect(f.log.at(-1)).toEqual(['fit', 4]);
+    f.send({ type: 'member-map:focus', key: '__proto__' });
+    expect(f.log.at(-1)).toEqual(['fit', 4]);
+  });
+
+  test('with a Map ID the church pins are coloured pins, or plain ones on older Google', () => {
+    const f = runFrame({ places: PLACES, mapId: 'map-1', advanced: true, pinElement: true });
+    expect(f.markers[0].content.pin).toMatchObject({ background: '#1e3a5f', glyphColor: '#ffffff' });
+    expect(f.markers[1].content.pin.background).toBe('#b7791f');
+    const g = runFrame({ places: PLACES, mapId: 'map-1', advanced: true });
+    expect(g.markers[0].content).toBeUndefined();
+    expect(g.markers[0]).toMatchObject({ title: 'Harvest building' });
+  });
 
   test('says it is ready, fits every pin, and tells the tab which pin was clicked', () => {
     const f = runFrame();

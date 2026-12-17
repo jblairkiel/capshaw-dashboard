@@ -275,6 +275,30 @@ describe('MemberMap — map and grid', () => {
     expect(screen.getByText('Lee Family').closest('li')).toHaveAttribute('aria-current', 'true');
   });
 
+  test('the church buildings are keyed above the map and open on it', async () => {
+    const places = [
+      { key: 'church:harvest', name: 'Harvest building', note: 'Where we meet now', address: '1 Church Rd', current: true, lat: 1, lng: 1 },
+      { key: 'church:sanderson', name: 'New building', note: '15883 Sanderson Road', address: '2 Church Rd', current: false, lat: 2, lng: 2 },
+    ];
+    const { post } = await openMap({ places });
+    const key = screen.getByRole('group', { name: 'Church buildings' });
+    expect(key).toHaveTextContent('Harvest building');
+    expect(key).toHaveTextContent('15883 Sanderson Road');
+    const dots = key.querySelectorAll('span[aria-hidden="true"]');
+    expect(dots[0].style.backgroundColor).toBe('rgb(30, 58, 95)');
+    expect(dots[1].style.backgroundColor).toBe('rgb(183, 121, 31)');
+    fireEvent.click(screen.getByRole('button', { name: 'Show the New building on the map' }));
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:focus', key: 'church:sanderson' }, ORIGIN);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+    expect(screen.queryByRole('group', { name: 'Church buildings' })).not.toBeInTheDocument();
+  });
+
+  test('no key of church buildings until Google has placed one', async () => {
+    await openMap({ places: [] });
+    expect(screen.queryByRole('group', { name: 'Church buildings' })).not.toBeInTheDocument();
+  });
+
   test('clicking a pin picks its card and brings it into view', async () => {
     const { frame } = await openMap();
     const scroll = vi.fn();
