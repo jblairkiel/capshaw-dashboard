@@ -49,9 +49,8 @@ module.exports = {
       ready: ({ page }) => page.getByRole('region', { name: 'Family photo' }),
       async run({ d, page, facts }) {
         const pick = async (button, file) => {
-          const chooser = page.waitForEvent('filechooser');
-          await d.click(button);
-          await (await chooser).setFiles(file);
+          const [chooser] = await Promise.all([page.waitForEvent('filechooser'), d.click(button)]);
+          await chooser.setFiles(file);
         };
         const sizeBox = name => page.getByRole('dialog', { name });
         const ready = box => box.getByText(/^Will upload at/).waitFor({ timeout: 15000 });
@@ -61,7 +60,7 @@ module.exports = {
         const family = page.getByRole('region', { name: 'Family photo' });
         await d.caption({ chip: 'FAMILY PHOTO', title: 'Straight from a phone', text: 'Phone photos are often 4000 pixels across. Pick one as usual, and the portal asks how big to keep it first.' });
         await d.hold(1500);
-        await pick(family.getByRole('button', { name: /family photo$/ }), facts.bigPhotos.family);
+        await pick(family.getByRole('button', { name: /^(Add a|Replace) family photo$/ }), facts.bigPhotos.family);
         const box = sizeBox('Family photo');
         await ready(box);
         await d.sleep(400);
