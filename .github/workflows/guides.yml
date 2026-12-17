@@ -9,8 +9,8 @@
 name: Video guides
 
 on:
-  # A push to a video branch records the guides it changed. It never runs on
-  # main, so merging records nothing.
+  # A push to a video branch records the guides it adds or changes. It never
+  # runs on main, so merging records nothing.
   push:
     branches: ['claude/*video*']
     paths: ['tools/guides/**', '.github/workflows/guides.yml']
@@ -36,14 +36,12 @@ jobs:
       - id: list
         env:
           GUIDES: ${{ inputs.guides }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          if [ -z "$GUIDES" ] && [ "${{ github.event_name }}" = push ] && git cat-file -e "$BEFORE" 2>/dev/null; then
-            # The guides this push changed; every guide if it changed the
-            # recorder itself.
-            changed=$(git diff --name-only "$BEFORE" HEAD -- tools/guides .github/workflows/guides.yml)
-            if echo "$changed" | grep -qv '^tools/guides/guides/'; then GUIDES=""
-            else GUIDES=$(echo "$changed" | sed -n 's|^tools/guides/guides/\(.*\)\.js$|\1|p' | tr '\n' ' '); fi
+          if [ -z "$GUIDES" ] && [ "${{ github.event_name }}" = push ]; then
+            # The guides this branch adds or changes.
+            git fetch -q origin main
+            GUIDES=$(git diff --name-only --diff-filter=AM origin/main...HEAD -- tools/guides/guides |
+              sed -n 's|^tools/guides/guides/\(.*\)\.js$|\1|p' | tr '\n' ' ')
           fi
           if [ -z "$GUIDES" ]; then GUIDES=$(ls tools/guides/guides | sed -n 's/\.js$//p' | tr '\n' ' '); fi
           echo "guides=$(printf '%s\n' $GUIDES | jq -R . | jq -sc 'map(select(length > 0))')" >> "$GITHUB_OUTPUT"
