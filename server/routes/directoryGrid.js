@@ -1,5 +1,6 @@
 // ─── /api/directory-grid ─────────────────────────────────────────────────────
-// The Member Directory's data grid and validation reports (lib/directoryGrid.js).
+// Member Directory → Data validation: the grid and its reports
+// (lib/directoryGrid.js), and the profile update email (mail/directoryUpdate.js).
 // Everything here is for whoever looks after the directory, and admins: it
 // puts everybody's details, birth years included, in one place.
 
@@ -9,13 +10,14 @@ const { requireArea } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
 const grid = require('../lib/directoryGrid');
 const xlsx = require('../lib/xlsxWriter');
+const updateMail = require('../mail/directoryUpdate');
 
 router.use(requireArea('directory'));
 
 // GET /api/directory-grid — the columns, the reports with their counts, every
 // person as a row, and the most recent saves (for Undo).
 router.get('/', (req, res) => {
-  res.json({ success: true, ...grid.grid(), saves: grid.recentSaves() });
+  res.json({ success: true, ...grid.grid(), saves: grid.recentSaves(), lastUpdateEmail: updateMail.lastSend() });
 });
 
 // POST /api/directory-grid/changes { changes: [{ id, field, from, to }] }
@@ -34,6 +36,23 @@ router.post('/saves/:id/undo', (req, res) => {
   const result = grid.undoSave(Number(req.params.id), req.user);
   if (result.error) return res.status(result.status || 400).json({ success: false, error: result.error });
   res.json({ success: true, ...result, saves: grid.recentSaves() });
+});
+
+// GET /api/directory-grid/update-email?report=no-birthdate — who the
+// "please check your details" email would reach, and when it last went out.
+router.get('/update-email', (req, res) => {
+  const result = updateMail.preview({ report: String(req.query.report || '') });
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  res.json({ success: true, ...result });
+});
+
+// POST /api/directory-grid/update-email { report, note } — send it: to
+// everyone in the directory with an email, or only the people on one report.
+router.post('/update-email', (req, res) => {
+  const { report, note } = req.body || {};
+  const result = updateMail.sendUpdateRequest({ report: String(report || ''), note }, req.user);
+  if (result.error) return res.status(400).json({ success: false, error: result.error });
+  res.json({ success: true, ...result });
 });
 
 // PUT/DELETE /api/directory-grid/waivers { id, report, reason } — mark a

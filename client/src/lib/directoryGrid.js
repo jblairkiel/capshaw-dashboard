@@ -132,3 +132,22 @@ export function loadColumns(storage = globalThis.localStorage) {
 export function saveColumns(keys, storage = globalThis.localStorage) {
   try { storage?.setItem(STORE, JSON.stringify(keys)); } catch { /* the choice just is not kept */ }
 }
+
+// When the last "please check your details" email went out, in words for the
+// Data validation tab: "Last emailed Dec 16, 2026, 9:30 PM by Blair, to 84
+// addresses". The server keeps the time in UTC, as SQLite's datetime('now').
+export function lastEmailedText(last) {
+  if (!last) return 'Members have not been emailed to update yet';
+  const when = new Date(`${String(last.sentAt).replace(' ', 'T')}Z`);
+  const at = Number.isNaN(when.getTime())
+    ? String(last.sentAt)
+    : when.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const n = last.addresses;
+  return [
+    `Last emailed ${at}`,
+    last.by ? ` by ${last.by}` : '',
+    `, to ${n} ${n === 1 ? 'address' : 'addresses'}`,
+    last.report ? ` on ${last.report.label}` : '',
+    last.testMode ? ' (test mode)' : '',
+  ].join('');
+}

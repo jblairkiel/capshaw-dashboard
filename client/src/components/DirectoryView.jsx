@@ -476,7 +476,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
 
       {/* Families, or Find by work */}
       <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {[['families', 'Families'], ['work', 'Find by work'], ...(canEdit ? [['grid', 'Data grid']] : [])].map(([id, label]) => (
+        {[['families', 'Families'], ['work', 'Find by work'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
           <button
             key={id}
             role="tab"

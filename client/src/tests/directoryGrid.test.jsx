@@ -4,10 +4,10 @@ import DirectoryGridView from '../components/DirectoryGridView';
 import DirectoryView from '../components/DirectoryView';
 import {
   keyOf, same, toTick, valueOf, stage, changesFrom, parsePaste, pasteEdits, fillDownEdits,
-  visibleRows, display, rangeIds, loadColumns, saveColumns, DEFAULT_COLUMNS,
+  visibleRows, display, rangeIds, loadColumns, saveColumns, DEFAULT_COLUMNS, lastEmailedText,
 } from '../lib/directoryGrid';
 
-// Member Directory → Data grid: staging edits, mass edits, paste, review and
+// Member Directory → Data validation: staging edits, mass edits, paste, review and
 // save, undo, the report tabs and their "not applicable" marks.
 
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
@@ -477,16 +477,131 @@ describe('DirectoryGridView — report tabs', () => {
   });
 });
 
-describe('DirectoryView — the Data grid tab', () => {
+// ─── Email members to update ─────────────────────────────────────────────────
+
+describe('lastEmailedText', () => {
+  test('says nobody has been emailed yet', () => {
+    expect(lastEmailedText(null)).toBe('Members have not been emailed to update yet');
+  });
+
+  test('when, by whom, how many, which report and test mode', () => {
+    const text = lastEmailedText({ sentAt: '2026-12-17 03:30:00', by: 'Office', addresses: 2, report: { id: 'no-phone', label: 'No phone' }, testMode: true });
+    expect(text).toMatch(/^Last emailed .*2026.* by Office, to 2 addresses on No phone \(test mode\)$/);
+  });
+
+  test('one address, no sender, and a time it cannot read', () => {
+    expect(lastEmailedText({ sentAt: 'soon', by: '', addresses: 1, report: null, testMode: false }))
+      .toBe('Last emailed soon, to 1 address');
+  });
+});
+
+const PREVIEW = {
+  success: true, addresses: 3, people: 4, noEmail: 1, noEmailNames: ['Kit Harris'], testMode: true,
+  last: null, sample: { subject: 'Please check your details in the church directory', body: 'We are bringing the church directory up to date' },
+};
+const SENT = {
+  success: true, queued: 3,
+  send: { id: 5, sentAt: '2026-12-17 03:30:00', by: 'Office', addresses: 3, people: 4, noEmail: 1, report: null, testMode: true },
+};
+
+describe('DirectoryGridView — email members to update', () => {
+  test('shows who it reaches, test mode, the email, then sends and says when', async () => {
+    const fetchMock = await openGrid({ 'GET /api/directory-grid/update-email': PREVIEW, 'POST /api/directory-grid/update-email': SENT });
+    expect(screen.getByText('Members have not been emailed to update yet')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(await screen.findByText(/It goes to 3 addresses, for 4 people/)).toBeInTheDocument();
+    expect(screen.getByText('1 person has no email address and will not get it.')).toBeInTheDocument();
+    expect(screen.getByText(/Test mode is on/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Everyone in the directory')).toBeChecked();
+    expect(fetchMock.mock.calls.some(([u]) => u === '/api/directory-grid/update-email?report=')).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/A note at the top/), { target: { value: 'New directory soon.' } });
+    expect(screen.getByText(/^New directory soon\./)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 3 addresses' }));
+    expect(await screen.findByText('Queued the email to 3 addresses, in test mode.')).toBeInTheDocument();
+    expect(bodyOf(fetchMock, 'POST', '/api/directory-grid/update-email')).toEqual({ report: '', note: 'New directory soon.' });
+    expect(screen.getByText(/^Last emailed .* by Office, to 3 addresses \(test mode\)$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Send to/ })).not.toBeInTheDocument();
+  });
+
+  test('on a report tab it can go to just that report, or to everyone', async () => {
+    const fetchMock = await openGrid({
+      'GET /api/directory-grid/update-email': url => respond({ ...PREVIEW, addresses: url.endsWith('no-phone') ? 1 : 3, noEmail: 0,
+        testMode: false, last: SENT.send }),
+    });
+    fireEvent.click(screen.getByRole('tab', { name: /No phone/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(screen.getByLabelText('Only the people on No phone')).toBeChecked();
+    expect(await screen.findByRole('button', { name: 'Send to 1 address' })).toBeEnabled();
+    expect(screen.queryByText(/Test mode is on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no email address/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Last emailed .* by Office, to 3 addresses \(test mode\)\.$/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Everyone in the directory'));
+    expect(await screen.findByRole('button', { name: 'Send to 3 addresses' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => u === '/api/directory-grid/update-email?report=no-phone')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: /Send to/ })).not.toBeInTheDocument();
+  });
+
+  test('nobody to email: the button is off', async () => {
+    await openGrid({ 'GET /api/directory-grid/update-email': { ...PREVIEW, addresses: 0, people: 0, sample: null } });
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(await screen.findByRole('button', { name: 'Send to 0 addresses' })).toBeDisabled();
+    expect(screen.queryByText('See the email')).not.toBeInTheDocument();
+  });
+
+  test('says why when it cannot count or cannot send', async () => {
+    await openGrid({
+      'GET /api/directory-grid/update-email': { success: false, error: 'There is no such report' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(await screen.findByText('There is no such report')).toBeInTheDocument();
+  });
+
+  test('a send the server refuses, and one that never arrives', async () => {
+    let refuse = true;
+    await openGrid({
+      'GET /api/directory-grid/update-email': PREVIEW,
+      'POST /api/directory-grid/update-email': () => (refuse
+        ? respond({ success: false, error: 'Nobody in that list has an email address on file' })
+        : Promise.reject(new Error(''))),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to 3 addresses' }));
+    expect(await screen.findByText('Nobody in that list has an email address on file')).toBeInTheDocument();
+
+    refuse = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Send to 3 addresses' }));
+    expect(await screen.findByText('The email was not sent')).toBeInTheDocument();
+  });
+
+  test('a count that never arrives', async () => {
+    await openGrid({ 'GET /api/directory-grid/update-email': () => Promise.reject(new Error('')) });
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(await screen.findByText('Could not count who it would reach')).toBeInTheDocument();
+  });
+
+  test('says it is counting until the numbers come', async () => {
+    await openGrid({ 'GET /api/directory-grid/update-email': () => new Promise(() => {}) });
+    fireEvent.click(screen.getByRole('button', { name: 'Email members to update' }));
+    expect(screen.getByText('Counting who it would reach…')).toBeInTheDocument();
+  });
+});
+
+describe('DirectoryView — the Data validation tab', () => {
   test('is there only for whoever looks after the directory', async () => {
     mockApi();
     const { unmount } = render(<DirectoryView />);
     await screen.findByRole('tab', { name: 'Families' });
-    expect(screen.queryByRole('tab', { name: 'Data grid' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Data validation' })).not.toBeInTheDocument();
     unmount();
 
     render(<DirectoryView canEdit />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Data grid' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Data validation' }));
     expect(await screen.findByRole('tab', { name: /All people 4/ })).toBeInTheDocument();
   });
 });

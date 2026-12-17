@@ -1953,6 +1953,26 @@ function initSchema(db) {
     );
   `);
 
+  // directory_update_mails: each "please update your profile" email sent from
+  // Member Directory → Data validation, so the tab can say when the last one
+  // went out, by whom, and to how many. The messages themselves are in
+  // mail_outbox with the context 'directory-update:<id>'.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_update_mails (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      sent_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      sent_by      INTEGER,  -- users.id; a plain number, like action_log.user_id
+      sent_by_name TEXT    NOT NULL DEFAULT '',
+      -- The report it was limited to, or '' for everyone in the directory.
+      report       TEXT    NOT NULL DEFAULT '',
+      note         TEXT    NOT NULL DEFAULT '',
+      addresses    INTEGER NOT NULL DEFAULT 0,
+      people       INTEGER NOT NULL DEFAULT 0,
+      no_email     INTEGER NOT NULL DEFAULT 0,
+      test_mode    INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');
   const hasSet = db.prepare('SELECT 1 FROM memory_sets WHERE slug = ?');
