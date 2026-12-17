@@ -3,8 +3,9 @@
 //
 // The photos are made up for the guide (setup/big-photo.py): cartoon people at
 // a phone camera's size, 4032 × 3024 for the family and 3024 × 4032 for one
-// person. Choosing them goes through the browser's file chooser, which the
-// guide answers itself, so the system's file picker is not shown.
+// person. Staged: the press on Add/Replace is shown without clicking, and the
+// photo is handed straight to the page's own file input, so the system's file
+// picker (which a recording cannot drive) is not shown.
 
 const path = require('path');
 
@@ -48,9 +49,11 @@ module.exports = {
       start: '/?page=profile',
       ready: ({ page }) => page.getByRole('region', { name: 'Family photo' }),
       async run({ d, page, facts }) {
-        const pick = async (button, file) => {
-          const [chooser] = await Promise.all([page.waitForEvent('filechooser'), d.click(button)]);
-          await chooser.setFiles(file);
+        // The hidden file input beside each button is labelled as the button is.
+        const pick = async (scope, name, file) => {
+          const button = scope.getByRole('button', { name });
+          await d.click(button, { real: false });
+          await scope.getByLabel(name).setInputFiles(file);
         };
         const sizeBox = name => page.getByRole('dialog', { name });
         const ready = box => box.getByText(/^Will upload at/).waitFor({ timeout: 15000 });
@@ -60,7 +63,7 @@ module.exports = {
         const family = page.getByRole('region', { name: 'Family photo' });
         await d.caption({ chip: 'FAMILY PHOTO', title: 'Straight from a phone', text: 'Phone photos are often 4000 pixels across. Pick one as usual, and the portal asks how big to keep it first.' });
         await d.hold(1500);
-        await pick(family.getByRole('button', { name: /^(Add a|Replace) family photo$/ }), facts.bigPhotos.family);
+        await pick(family, /^(Add a|Replace) family photo$/, facts.bigPhotos.family);
         const box = sizeBox('Family photo');
         await ready(box);
         await d.sleep(400);
@@ -99,9 +102,9 @@ module.exports = {
         const card = page.getByRole('button', { name: new RegExp(facts.me.name) }).first();
         await d.click(card);
         await d.sleep(600);
-        const add = page.getByRole('button', { name: /^(Add a photo of|Replace photo)/ }).first();
+        const own = page.getByRole('group', { name: `Photo of ${facts.me.name}` });
         await d.caption({ chip: 'YOUR OWN PHOTO', title: 'The same for one person', text: 'A photo of just you starts on Medium, plenty for the small faces in the directory.' });
-        await pick(add, facts.bigPhotos.own);
+        await pick(own, /^(Add a photo of|Replace photo)/, facts.bigPhotos.own);
         const first = facts.me.name.split(/\s+/)[0];
         const ownBox = sizeBox(`Photo of ${first}`);
         await ready(ownBox);
