@@ -37,7 +37,9 @@ test('a PDF that fails to build is a 500 asking to try again, with the cause log
 test('the PDF is built from the sections that reader may see, and says whether they are an admin', async () => {
   renderHowItWorks.mockResolvedValue(Buffer.from('%PDF-1.3 fake'));
   await request(app(MEMBER)).get('/api/how-it-works/pdf').expect(200);
-  expect(renderHowItWorks).toHaveBeenLastCalledWith({ sections: docs.sectionsFor(MEMBER), admin: false });
+  const sections = docs.sectionsFor(MEMBER);
+  expect(renderHowItWorks).toHaveBeenLastCalledWith({ sections, menus: docs.menusFor(sections), admin: false });
   await request(app(ADMIN)).get('/api/how-it-works/pdf').expect(200);
-  expect(renderHowItWorks).toHaveBeenLastCalledWith({ sections: docs.sectionsFor(ADMIN), admin: true });
+  const forAdmin = docs.sectionsFor(ADMIN);
+  expect(renderHowItWorks).toHaveBeenLastCalledWith({ sections: forAdmin, menus: docs.menusFor(forAdmin), admin: true });
 });
