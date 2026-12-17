@@ -70,6 +70,17 @@ function framePolicy(nonce) {
 
 // Runs in the frame once Google's script has loaded. Everything a member typed
 // (names, addresses) goes into the page as text, never as markup.
+//
+// The tab beside the map talks to it by message, only between pages of this
+// site (the origin and the window are both checked):
+// The church's buildings (data.places) get pins of their own, always shown.
+//
+//   from the tab   { type: 'member-map:focus', key }    open that household
+//                                                       or church building
+//                  { type: 'member-map:filter', keys }  show only these pins
+//                                                       (null shows them all)
+//   to the tab     { type: 'member-map:ready' }         ready for the above
+//                  { type: 'member-map:selected', key } a pin was clicked
 const FRAME_SCRIPT = `
 window.initMemberMap = function () {
   var data = JSON.parse(document.getElementById('map-data').textContent);
@@ -82,35 +93,121 @@ window.initMemberMap = function () {
     mapTypeControl: false,
   });
   var info = new google.maps.InfoWindow();
-  var bounds = new google.maps.LatLngBounds();
+  var entries = {};
+  var homes = [];
+  var everything = [];
+  var advanced = !!(data.mapId && google.maps.marker && google.maps.marker.AdvancedMarkerElement);
+
+  function tell(message) {
+    if (window.parent !== window) window.parent.postMessage(message, window.location.origin);
+  }
+  // Classic pins are shown and hidden with setMap, the newer ones by their map.
+  function place(marker, onto) {
+    if (typeof marker.setMap === 'function') marker.setMap(onto);
+    else marker.map = onto;
+  }
+  function frame(list) {
+    if (!list.length) return;
+    var bounds = new google.maps.LatLngBounds();
+    list.forEach(function (entry) { bounds.extend(entry.position); });
+    if (list.length === 1) { map.setCenter(list[0].position); map.setZoom(15); }
+    else map.fitBounds(bounds, 32);
+  }
+  function line(text, className) {
+    var n = document.createElement('div');
+    if (className) n.className = className;
+    n.textContent = text;
+    return n;
+  }
+  function open(entry) {
+    var box = document.createElement('div');
+    box.className = 'card';
+    var title = document.createElement('strong');
+    title.textContent = entry.title;
+    var go = document.createElement('a');
+    go.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(entry.address);
+    go.target = '_blank';
+    go.rel = 'noopener noreferrer';
+    go.textContent = 'Directions';
+    [title].concat(entry.lines, [line(entry.address, 'muted'), go]).forEach(function (n) { box.appendChild(n); });
+    info.setContent(box);
+    info.open({ map: map, anchor: entry.marker });
+  }
+  function add(key, entry) {
+    entries[key] = entry;
+    everything.push(entry);
+    return entry;
+  }
+
+  // The church's buildings: a pin of their own colour with a cross, above the
+  // homes, and never hidden by the search.
+  (data.places || []).forEach(function (building) {
+    var position = { lat: building.lat, lng: building.lng };
+    var colour = building.current ? '#1e3a5f' : '#b7791f';
+    var marker;
+    if (advanced) {
+      var options = { map: map, position: position, title: building.name, zIndex: 1000 };
+      if (google.maps.marker.PinElement) {
+        var pin = new google.maps.marker.PinElement({ background: colour, borderColor: '#ffffff', glyphColor: '#ffffff', scale: 1.3 });
+        options.content = pin.element;
+      }
+      marker = new google.maps.marker.AdvancedMarkerElement(options);
+    } else {
+      marker = new google.maps.Marker({
+        map: map, position: position, title: building.name, zIndex: 1000,
+        icon: {
+          path: 'M12 0C7 0 3 4 3 9c0 6.5 9 15 9 15s9-8.5 9-15c0-5-4-9-9-9zM11 4h2v3h3v2h-3v6h-2V9H8V7h3z',
+          fillColor: colour, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 1.5,
+          scale: 1.6, anchor: new google.maps.Point(12, 24),
+        },
+      });
+    }
+    var entry = add(building.key, {
+      title: building.name, lines: [line(building.note)], address: building.address,
+      marker: marker, position: position, shown: true,
+    });
+    marker.addListener('click', function () { open(entry); });
+  });
+
   data.pins.forEach(function (pin) {
     var position = { lat: pin.lat, lng: pin.lng };
-    var marker = data.mapId && google.maps.marker && google.maps.marker.AdvancedMarkerElement
+    var marker = advanced
       ? new google.maps.marker.AdvancedMarkerElement({ map: map, position: position, title: pin.familyName })
       : new google.maps.Marker({ map: map, position: position, title: pin.familyName });
-    bounds.extend(position);
+    var entry = add(pin.key, {
+      key: pin.key, title: pin.familyName + ' family', lines: [line(pin.members.join(', '))], address: pin.address,
+      marker: marker, position: position, shown: true,
+    });
+    homes.push(entry);
     marker.addListener('click', function () {
-      var box = document.createElement('div');
-      box.className = 'card';
-      var title = document.createElement('strong');
-      title.textContent = pin.familyName + ' family';
-      var who = document.createElement('div');
-      who.textContent = pin.members.join(', ');
-      var where = document.createElement('div');
-      where.className = 'muted';
-      where.textContent = pin.address;
-      var go = document.createElement('a');
-      go.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(pin.address);
-      go.target = '_blank';
-      go.rel = 'noopener noreferrer';
-      go.textContent = 'Directions';
-      [title, who, where, go].forEach(function (n) { box.appendChild(n); });
-      info.setContent(box);
-      info.open({ map: map, anchor: marker });
+      open(entry);
+      tell({ type: 'member-map:selected', key: pin.key });
     });
   });
-  if (data.pins.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
-  else if (data.pins.length > 1) map.fitBounds(bounds, 32);
+  frame(everything);
+
+  window.addEventListener('message', function (event) {
+    if (event.origin !== window.location.origin || event.source !== window.parent) return;
+    var message = event.data || {};
+    if (message.type === 'member-map:focus') {
+      var entry = Object.prototype.hasOwnProperty.call(entries, message.key) ? entries[message.key] : null;
+      if (!entry || !entry.shown) return;
+      map.panTo(entry.position);
+      if (map.getZoom() < 15) map.setZoom(15);
+      open(entry);
+    } else if (message.type === 'member-map:filter') {
+      var keep = Array.isArray(message.keys) ? message.keys : null;
+      info.close();
+      var shown = [];
+      homes.forEach(function (entry) {
+        entry.shown = !keep || keep.indexOf(entry.key) !== -1;
+        place(entry.marker, entry.shown ? map : null);
+        if (entry.shown) shown.push(entry);
+      });
+      frame(keep ? shown : everything);
+    }
+  });
+  tell({ type: 'member-map:ready' });
 };
 `;
 
@@ -144,8 +241,8 @@ router.get('/frame', requireApproved, async (req, res) => {
 </style>
 </head>
 <body>
-<div id="map" role="region" aria-label="Map of member households"></div>
-<script type="application/json" id="map-data">${scriptJson({ mapId: data.mapId, pins: data.pins })}</script>
+<div id="map" role="region" aria-label="Map of member households and the church buildings"></div>
+<script type="application/json" id="map-data">${scriptJson({ mapId: data.mapId, pins: data.pins, places: data.places })}</script>
 <script nonce="${nonce}">${FRAME_SCRIPT}</script>
 <script nonce="${nonce}" async src="${escapeHtml(src)}"></script>
 </body>
@@ -179,3 +276,5 @@ router.put('/household/:personId', requireApproved, (req, res) => {
 });
 
 module.exports = router;
+// For the tests, which run the map's own script against a stand-in for Google.
+module.exports.FRAME_SCRIPT = FRAME_SCRIPT;

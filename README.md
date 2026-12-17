@@ -1252,6 +1252,21 @@ shown in a frame on the tab, with Google's recommended nonce-based policy on
 that page alone, so every other page keeps Helmet's strict defaults. Names and
 addresses go into that page as JSON data and are written into the map as text.
 
+**Map, grid, or both.** The tab shows the map, a grid of household cards,
+or both side by side (the default; stacked on a phone), and remembers the
+choice on each device. The grid has a search by name or street, which also
+keeps only the matching pins on the map. *Show on map* on a card opens that
+home on the map, and clicking a pin picks its card. The tab and the frame talk
+with `postMessage`, and each side only listens to the other: the same origin,
+and the frame's own window (or its parent).
+
+**The church buildings.** The Harvest building (8941 Wall Triana Hwy, where
+the church meets now, a navy pin) and the new building at 15883 Sanderson Road
+(a gold pin) have pins of their own with a cross, drawn above the homes and
+never hidden by the search. A key above the map names both and opens each one.
+They are listed in `CHURCH_BUILDINGS` in `server/lib/memberMap.js`, which is
+the one place to change once the church moves (set `current` on the new one).
+
 **Setting it up.** In Google Cloud, on a project with billing turned on
 (Google requires it, but each of these APIs has 10,000 free uses a month,
 which a congregation this size will not reach):

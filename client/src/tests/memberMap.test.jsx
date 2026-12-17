@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import MemberMap from '../components/MemberMap';
 import DirectoryView from '../components/DirectoryView';
@@ -8,7 +8,7 @@ import DirectoryView from '../components/DirectoryView';
 // still being looked up, the keeper's notes, and a household leaving itself
 // off the map.
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
 const respond = body => Promise.resolve({ json: () => Promise.resolve(body) });
 
@@ -172,6 +172,186 @@ describe('MemberMap', () => {
     unmount();
     fail(new Error('gone'));
     await Promise.resolve();
+  });
+});
+
+describe('MemberMap — map and grid', () => {
+  const ORIGIN = window.location.origin;
+
+  async function openMap(over) {
+    mockApi([data(over)]);
+    render(<MemberMap />);
+    const frame = await screen.findByTitle('Member Map');
+    await waitFor(() => expect(screen.getByTitle('Member Map').getAttribute('src')).toBe('/api/member-map/frame?v=1'));
+    const current = screen.getByTitle('Member Map');
+    const post = vi.spyOn(current.contentWindow, 'postMessage');
+    expect(frame).toBeTruthy();
+    return { frame: current, post };
+  }
+
+  function fromFrame(frame, data, { origin = ORIGIN, source = frame.contentWindow } = {}) {
+    const event = new MessageEvent('message', { data, origin });
+    Object.defineProperty(event, 'source', { value: source });
+    act(() => { window.dispatchEvent(event); });
+  }
+
+  const cards = () => screen.getByRole('list', { name: 'Households' });
+
+  test('opens with the map and the households side by side', async () => {
+    await openMap({ pins: [{ ...HARRIS, lat: 1, lng: 2 }] });
+    expect(screen.getByRole('button', { name: 'Map + Grid' })).toHaveAttribute('aria-pressed', 'true');
+    expect(cards()).toHaveTextContent('Harris Family');
+    expect(screen.getByRole('button', { name: 'Show the Harris family on the map' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show the Lee family on the map' })).not.toBeInTheDocument();
+    expect(screen.getByText('Not on the map yet')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Directions' })[0])
+      .toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=1%20Oak%20St%2C%20Harvest%2C%20AL%2035749');
+  });
+
+  test('the grid alone has no map, and the choice is remembered', async () => {
+    await openMap();
+    fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+    expect(screen.queryByTitle('Member Map')).not.toBeInTheDocument();
+    expect(cards()).toHaveTextContent('Lee Family');
+    expect(screen.queryByRole('button', { name: /on the map/ })).not.toBeInTheDocument();
+    expect(localStorage.getItem('memberMap.layout')).toBe('grid');
+  });
+
+  test('the map alone has no grid or search', async () => {
+    localStorage.setItem('memberMap.layout', 'map');
+    mockApi([data()]);
+    render(<MemberMap />);
+    expect(await screen.findByTitle('Member Map')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('list', { name: 'Households' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  test('an unknown saved layout, or no storage at all, opens both', async () => {
+    localStorage.setItem('memberMap.layout', 'sideways');
+    mockApi([data()]);
+    const { unmount } = render(<MemberMap />);
+    expect(await screen.findByRole('button', { name: 'Map + Grid' })).toHaveAttribute('aria-pressed', 'true');
+    unmount();
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('off'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('off'); });
+    mockApi([data()]);
+    render(<MemberMap />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Grid' }));
+    expect(screen.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the search narrows the grid and the pins, and clearing it shows them all', async () => {
+    const { frame, post } = await openMap();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the Member Map' }), { target: { value: '  ann  ' } });
+    expect(cards()).not.toHaveTextContent('Harris Family');
+    expect(screen.getByText('Showing 1 of 2 homes')).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:filter', keys: [LEE.key] }, ORIGIN);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'elm 35750' } });
+    expect(cards()).toHaveTextContent('Lee Family');
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nobody' } });
+    expect(screen.getByText('No homes match that search.')).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:filter', keys: [] }, ORIGIN);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:filter', keys: null }, ORIGIN);
+    expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
+    expect(frame).toBeInTheDocument();
+  });
+
+  test('one home reads as one when searching', async () => {
+    await openMap({ households: [HARRIS], pins: [{ ...HARRIS, lat: 1, lng: 2 }] });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ray' } });
+    expect(screen.getByText('Showing 1 of 1 home')).toBeInTheDocument();
+  });
+
+  test('picking a card opens it on the map', async () => {
+    const { post } = await openMap();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Lee family on the map' }));
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:focus', key: LEE.key }, ORIGIN);
+    expect(screen.getByText('Lee Family').closest('li')).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('the church buildings are keyed above the map and open on it', async () => {
+    const places = [
+      { key: 'church:harvest', name: 'Harvest building', note: 'Where we meet now', address: '1 Church Rd', current: true, lat: 1, lng: 1 },
+      { key: 'church:sanderson', name: 'New building', note: '15883 Sanderson Road', address: '2 Church Rd', current: false, lat: 2, lng: 2 },
+    ];
+    const { post } = await openMap({ places });
+    const key = screen.getByRole('group', { name: 'Church buildings' });
+    expect(key).toHaveTextContent('Harvest building');
+    expect(key).toHaveTextContent('15883 Sanderson Road');
+    const dots = key.querySelectorAll('span[aria-hidden="true"]');
+    expect(dots[0].style.backgroundColor).toBe('rgb(30, 58, 95)');
+    expect(dots[1].style.backgroundColor).toBe('rgb(183, 121, 31)');
+    fireEvent.click(screen.getByRole('button', { name: 'Show the New building on the map' }));
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:focus', key: 'church:sanderson' }, ORIGIN);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+    expect(screen.queryByRole('group', { name: 'Church buildings' })).not.toBeInTheDocument();
+  });
+
+  test('no key of church buildings until Google has placed one', async () => {
+    await openMap({ places: [] });
+    expect(screen.queryByRole('group', { name: 'Church buildings' })).not.toBeInTheDocument();
+  });
+
+  test('clicking a pin picks its card and brings it into view', async () => {
+    const { frame } = await openMap();
+    const scroll = vi.fn();
+    screen.getByText('Harris Family').closest('li').scrollIntoView = scroll;
+    fromFrame(frame, { type: 'member-map:selected', key: HARRIS.key });
+    expect(screen.getByText('Harris Family').closest('li')).toHaveAttribute('aria-current', 'true');
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    // A pin with no card still picks it, quietly.
+    fromFrame(frame, { type: 'member-map:selected', key: 'somebody else' });
+    expect(screen.getByText('Harris Family').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
+  test('a map that has just loaded is told the search and the picked home', async () => {
+    const { frame, post } = await openMap();
+    fromFrame(frame, { type: 'member-map:ready' });
+    expect(post).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'harris' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show the Harris family on the map' }));
+    post.mockClear();
+    fromFrame(frame, { type: 'member-map:ready' });
+    expect(post.mock.calls).toEqual([
+      [{ type: 'member-map:filter', keys: [HARRIS.key] }, ORIGIN],
+      [{ type: 'member-map:focus', key: HARRIS.key }, ORIGIN],
+    ]);
+  });
+
+  test('messages from another site, another window, or of no known kind are ignored', async () => {
+    const { frame, post } = await openMap();
+    fromFrame(frame, { type: 'member-map:selected', key: HARRIS.key }, { origin: 'https://elsewhere.example' });
+    fromFrame(frame, { type: 'member-map:selected', key: HARRIS.key }, { source: window });
+    fromFrame(frame, null);
+    fromFrame(frame, { type: 'member-map:selected', key: 7 });
+    fromFrame(frame, { type: 'something-else' });
+    expect(screen.getByText('Harris Family').closest('li')).not.toHaveAttribute('aria-current');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('with no map on screen, messages are ignored', async () => {
+    const { frame } = await openMap();
+    const win = frame.contentWindow;
+    fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+    fromFrame(frame, { type: 'member-map:selected', key: HARRIS.key }, { source: win });
+    expect(screen.getByText('Harris Family').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
+  test('the search does not narrow the map once the grid is put away', async () => {
+    const { post } = await openMap();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'harris' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+    const now = screen.getByTitle('Member Map');
+    expect(now).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith({ type: 'member-map:filter', keys: null }, ORIGIN);
   });
 });
 
