@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import TitlePicker from './TitlePicker';
 import CategoryPicker from './CategoryPicker';
 import { EMPTY_WORK, STUDENT_LEVELS, GRADES, gradeLabel, displayLine } from '../lib/work';
@@ -23,6 +23,8 @@ function Tick({ label, checked, onChange, disabled }) {
   );
 }
 
+const codesOf = work => ({ occupation_code: work.occupation_code || '', second_code: work.second_code || '' });
+
 export default function WorkSchoolEditor({ person, disabled = false, onSaved }) {
   const saved = { ...EMPTY_WORK, ...(person.work || {}) };
   const [form, setForm]     = useState(saved);
@@ -31,6 +33,8 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
   const [error, setError]   = useState('');
   const [done, setDone]     = useState(false);
   const [categories, setCategories] = useState(null);
+  // The code of the job last picked from the list, per job box.
+  const jobCodes = useRef(codesOf(saved));
 
   useEffect(() => {
     let cancelled = false;
@@ -47,15 +51,20 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
     const next = { ...EMPTY_WORK, ...(person.work || {}) };
     setForm(next);
     setSecond(!!next.second_title);
+    jobCodes.current = { ...codesOf(next) };
   }, [person.id, savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = patch => { setForm(f => ({ ...f, ...patch })); setDone(false); };
 
   // A different job picked from the list goes back to its own category.
+  // Typing in the box clears the job's code, so the last job picked from the
+  // list is remembered here: picking that same job again keeps the category.
   const pickJob = (titleKey, codeKey, catKey) => v => {
     setDone(false);
+    const current = jobCodes.current[codeKey] || '';
+    if (v.code) jobCodes.current[codeKey] = v.code;
     setForm(f => {
-      const changedJob = v.code && v.code !== f[codeKey];
+      const changedJob = v.code && v.code !== (f[codeKey] || current);
       return { ...f, [titleKey]: v.title, [codeKey]: v.code, ...(changedJob || !v.title ? { [catKey]: '' } : {}) };
     });
   };

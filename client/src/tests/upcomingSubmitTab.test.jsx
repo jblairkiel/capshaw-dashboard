@@ -96,12 +96,7 @@ describe('choosing the service', () => {
     expect(calls).toEqual([]);
   });
 
-  // BUG (SubmitTab.jsx, line 248): with a service loaded, choosing "Choose a
-  // service…" sets the selection to null while the loaded service is still
-  // shown, and <CopyLinkButton date={selection.date} …> throws "Cannot read
-  // properties of null (reading 'date')", so the page crashes. Skipped until
-  // that is fixed; this is what should happen.
-  test.skip('going back to "Choose a service…" clears it', async () => {
+  test('going back to "Choose a service…" clears it', async () => {
     mockApi();
     render(<Tab />);
     await screen.findByLabelText('Order of the service');

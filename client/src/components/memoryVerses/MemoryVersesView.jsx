@@ -312,6 +312,7 @@ export default function MemoryVersesView({ user }) {
   const changed = () => { setReloadKey(k => k + 1); loadMe(); };
   const open = id => { setOpenId(id); setTab('library'); };
   async function present(setId) {
+    setError('');
     try { const json = await send(`${API}/sets/${setId}`); setPractising({ set: json.set, present: true }); }
     catch (err) { setError(err.message); }
   }
@@ -333,6 +334,13 @@ export default function MemoryVersesView({ user }) {
       </div>
 
       <HowTo />
+
+      {error && (
+        <div role="alert" className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-sm text-red-700">
+          <span className="flex-1">{error}</span>
+          <button type="button" onClick={() => setError('')} className="underline shrink-0">Dismiss</button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist">
         {TABS.map(([id, label]) => (

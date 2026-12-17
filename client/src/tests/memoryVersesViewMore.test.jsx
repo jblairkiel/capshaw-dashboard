@@ -300,8 +300,11 @@ describe('presenting from a class', () => {
     await waitFor(() => expect(within(screen.getByLabelText('Set to score')).getAllByRole('option')).toHaveLength(3));
     fireEvent.change(screen.getByLabelText('Set to score'), { target: { value: '99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Present this set' }));
-    // The error is kept by the page; the class stays open and no Present screen opens.
-    await new Promise(r => setTimeout(r, 50));
+    // The page says why; the class stays open and no Present screen opens.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot present that');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Class board' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

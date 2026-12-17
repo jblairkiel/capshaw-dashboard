@@ -131,7 +131,7 @@ function OccasionPicker({ overview, selection, onSelect }) {
 }
 
 export default function SubmitTab({ overview, selection, onSelect, onChanged }) {
-  const [loaded, setLoaded]   = useState(null);
+  const [fetched, setLoaded]  = useState(null);
   const [leader, setLeader]   = useState('');
   const [notes, setNotes]     = useState('');
   const [items, setItems]     = useState([]);
@@ -159,6 +159,10 @@ export default function SubmitTab({ overview, selection, onSelect, onChanged }) 
   }, [ready, selection?.date, selection?.service]);
 
   useEffect(() => { setMessage(''); load(); }, [load]);
+
+  // Going back to "Choose a service…" leaves the last plan in state until the
+  // effect above clears it; it is never shown once nothing is chosen.
+  const loaded = ready ? fetched : null;
 
   const plan = loaded?.plan;
   const editable = !!loaded && (plan ? plan.canEdit : loaded.canSubmit);

@@ -26,7 +26,7 @@ module.exports = {
   page:  'Church Directory',
   order: 10,
   describe: 'Households with addresses, phone numbers and email, their anniversaries, and work and school for most of them.',
-  tables: ['directory', 'anniversaries', 'person_work'],
+  tables: ['directory', 'anniversaries', 'person_work', 'person_dates'],
 
   generate({ insert, random, scale, helpers }) {
     const households = 4 * scale;
@@ -37,6 +37,7 @@ module.exports = {
       const home  = household(random);
       const size  = random.int(1, 4);
       const names = [];
+      const ids   = [];
 
       for (let m = 0; m < size; m++) {
         const who = person(random, home);
@@ -53,6 +54,7 @@ module.exports = {
           membership: 'member',
           notes:   MARK,
         }, who.name);
+        ids.push(id);
 
         // The first two in a household are adults; anyone after is a child.
         if (m >= 2) {
@@ -70,6 +72,26 @@ module.exports = {
           const [title, code] = random.pick(MAJORS);
           insert('person_work', { directory_id: id, student_level: 'college', major_title: title, major_code: code }, who.name);
         }
+      }
+
+      // Every other household gave the adults' birthdays and, for a couple,
+      // their anniversary on the profile (lib/personDates.js). Worked out from
+      // the household rather than drawn, so the rest of the sample data comes
+      // out the same as before these were added.
+      if (h % 2 === 0) {
+        const adults = ids.slice(0, 2);
+        const wedding = { month: (h % 12) + 1, day: (h % 27) + 1, year: 1975 + (h % 40) };
+        adults.forEach((id, i) => {
+          insert('person_dates', {
+            directory_id: id,
+            birth_month: ((h + i * 5) % 12) + 1,
+            birth_day:   ((h * 3 + i * 11) % 28) + 1,
+            birth_year:  wedding.year - 22 - i * 2,
+            ...(adults.length === 2
+              ? { anniversary_month: wedding.month, anniversary_day: wedding.day, anniversary_year: wedding.year }
+              : {}),
+          }, names[i]);
+        });
       }
 
       // A couple gets an anniversary; everybody gets a birthday.

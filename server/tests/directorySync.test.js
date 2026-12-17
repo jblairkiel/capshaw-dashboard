@@ -83,6 +83,14 @@ describe('syncDirectory', () => {
     expect(rowFor('Jo Harris')).toBeTruthy();
   });
 
+  test('keeps a dropped person who gave a birthday or anniversary', () => {
+    syncDirectory(db, [person('Ray Harris'), person('Jo Harris')], NO_PHOTOS);
+    db.prepare('INSERT INTO person_dates (directory_id, birth_month, birth_day) VALUES (?, 3, 14)').run(rowFor('Jo Harris').id);
+
+    syncDirectory(db, [person('Ray Harris')], NO_PHOTOS);
+    expect(rowFor('Jo Harris')).toBeTruthy();
+  });
+
   test('keeps a dropped person whose details were edited by hand', () => {
     syncDirectory(db, [person('Ray Harris'), person('Jo Harris')], NO_PHOTOS);
     db.prepare("UPDATE directory SET edited_fields = '[\"phone\"]' WHERE name = ?").run('Jo Harris');

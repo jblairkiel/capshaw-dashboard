@@ -94,12 +94,9 @@ describe('WorkSchoolEditor', () => {
     // Typing alone keeps the category the member chose...
     fireEvent.change(jobBox(), { target: { value: 'Registered Nurse (ICU)' } });
     expect(screen.getByLabelText('Category')).toHaveValue('c1');
-    // ...but typing clears the job's code, so picking even the SAME job again
-    // counts as a different job and resets the category (current behaviour,
-    // noted in the report as a quirk).
+    // ...and picking the SAME job again from the list keeps it too.
     await pick(jobBox(), 'regis', 'Registered Nurse');
-    expect(screen.getByLabelText('Category')).toHaveValue('');
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'c1' } });
+    expect(screen.getByLabelText('Category')).toHaveValue('c1');
 
     await pick(jobBox(), 'pract', 'Nurse Practitioner');
     expect(screen.getByLabelText('Category')).toHaveValue('');

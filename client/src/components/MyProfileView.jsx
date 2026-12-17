@@ -5,6 +5,7 @@ import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
 import DisplaySettings from './DisplaySettings';
 import WorkSchoolEditor from './WorkSchoolEditor';
+import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import { displayLine, hasWork } from '../lib/work';
 
 const API = '/api/profile';
@@ -140,6 +141,9 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
           <ContactForm person={person} disabled={!canEdit} onSaved={onSaved} />
           <div className="pt-4 border-t border-gray-100">
             <WorkSchoolEditor person={person} disabled={!canEdit} onSaved={onSaved} />
+          </div>
+          <div className="pt-4 border-t border-gray-100">
+            <BirthdayAnniversaryEditor person={person} disabled={!canEdit} onSaved={onSaved} />
           </div>
           <div className="pt-4 border-t border-gray-100">
             <WorshipPreferences

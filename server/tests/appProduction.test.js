@@ -41,8 +41,11 @@ test('the privacy policy and the terms are served from the client build at their
   expect(sent).toEqual([path.join(clientDist, 'privacy.html'), path.join(clientDist, 'terms.html')]);
 });
 
+// "/" itself is left out: once the client has been built, express.static
+// answers it with the real index.html before this catch-all is reached, so
+// the result would depend on whether a build ran before the tests.
 test('any other page address is handed to the React app', async () => {
-  for (const url of ['/', '/upcoming', '/groups/12', '/how-it-works?section=admin']) {
+  for (const url of ['/upcoming', '/groups/12', '/how-it-works?section=admin']) {
     const res = await request(app).get(url);
     expect(res.status).toBe(200);
     expect(res.text).toBe('<!-- index.html -->');

@@ -165,6 +165,15 @@ const ALL_TAB_IDS = new Set([
   ...ADMIN_ITEMS.map(i => i.id),
 ]);
 
+// Whether this person may open a page: an office page needs its area, an
+// admin page needs an admin, and everything else is open to anyone signed in.
+function canOpenPage(user, page) {
+  const office = OFFICE_ITEMS.find(i => i.id === page);
+  if (office) return office.when(user);
+  if (ADMIN_ITEMS.some(i => i.id === page)) return isAdmin(user);
+  return true;
+}
+
 // A generated email points here with ?page=&group=&event=&workflow=&plan=&guest=&game=&tab=&date=&service= (see
 // server/mail/notify.js). Read once on load and then the URL is stripped, so
 // a later remount — impersonation starting or stopping, say — does not jump
@@ -282,8 +291,9 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
   // clicking anywhere else in the nav after landing must behave exactly like
   // it always has.
   const [deepLink] = useState(deepLinkFromUrl);
-  // Everyone lands on their own week; a link from an email still lands where it points.
-  const [activeTab,   setActiveTab]   = useState(deepLink?.page || 'my-week');
+  // Everyone lands on their own week; a link from an email still lands where it
+  // points, unless it points at a page this person cannot use.
+  const [activeTab,   setActiveTab]   = useState(() => (deepLink && canOpenPage(user, deepLink.page) ? deepLink.page : 'my-week'));
   const [upcomingTab, setUpcomingTab] = useState(deepLink?.page === 'upcoming' && deepLink.tab || 'order');
   const [rosterTab,   setRosterTab]   = useState(deepLink?.page === 'service-roster' && deepLink.tab || 'scheduled');
   // Which sign-up the Sign-Ups page opens on: its permanent link, or one
