@@ -1222,6 +1222,55 @@ they were edited, linked to an account, or carry preferences.
 
 ---
 
+## Member Map
+
+**Member Directory → Member Map** puts every household with a street address
+on a Google map, one pin per address, for any `approved` member, the same
+people who already read those addresses on the family cards. Tapping a pin
+shows the family, who lives there, the address and a **Directions** link.
+
+**Leaving a household off.** Above the map, a member whose entry has an
+address sees **Show our home on the Member Map**. Unticking it sets
+`directory.map_hidden` on everybody at that address, and a household with it
+set on anybody is left off. Whoever holds `directory` can do the same for any
+household through `PUT /api/member-map/household/:personId`, and sees how many
+households have opted out (never which). The flag is kept on the person, so
+moving house does not quietly put a family back on, and it marks the entry
+edited so the website sync never deletes it. Every change is in the action
+history.
+
+**Turning addresses into pins.** `server/lib/memberMap.js` asks Google's
+Geocoding API where each address is, 25 per request, and the tab asks again
+until all have been tried. Positions are kept in the `geocodes` table for 30
+days, which is as long as Google's terms allow, then looked up afresh.
+Addresses Google cannot place are listed for the directory's keeper to check.
+
+**Why the map is a frame.** Google's map script needs a looser Content
+Security Policy than the portal keeps (it evaluates code and loads from many
+Google hosts). The map is its own small page, `GET /api/member-map/frame`,
+shown in a frame on the tab, with Google's recommended nonce-based policy on
+that page alone, so every other page keeps Helmet's strict defaults. Names and
+addresses go into that page as JSON data and are written into the map as text.
+
+**Setting it up.** In Google Cloud, on a project with billing turned on
+(Google requires it, but each of these APIs has 10,000 free uses a month,
+which a congregation this size will not reach):
+
+1. Enable the **Maps JavaScript API** and the **Geocoding API**.
+2. Create a browser key. Restrict it to *Websites*, `https://members.capshaw.org/*`
+   (plus `http://localhost:5173/*` for development), and to the Maps JavaScript
+   API. Set it as `GOOGLE_MAPS_API_KEY`.
+3. Create a server key restricted to the Geocoding API (by the server's IP
+   address if it has a fixed one). Set it as `GOOGLE_MAPS_GEOCODING_KEY`. A
+   key restricted to websites cannot be used for this.
+4. Optional: create a Map ID and set `GOOGLE_MAPS_MAP_ID` for Google's newer
+   pins. Without it the classic pins are used.
+
+Until a browser key is set the tab says the map is not set up and lists every
+household with an **Open in Google Maps** link, which needs no key.
+
+---
+
 ## Member Match
 
 **Grow → Member Match** is a game: a photo from the directory, and a name to
@@ -2398,6 +2447,9 @@ pm2 restart capshaw-dashboard
 | `YAHOO_CLIENT_ID` / `YAHOO_CLIENT_SECRET` | For Yahoo sign-in | Yahoo app credentials. The Yahoo button only appears when both are set |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | For Microsoft sign-in | Microsoft app registration's client ID and secret value. The Microsoft button only appears when both are set |
 | `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | For Apple sign-in | Services ID, Team ID, key ID and the `.p8` key (line breaks as `\n`). The Apple button only appears when all four are set |
+| `GOOGLE_MAPS_API_KEY` | For the Member Map | Browser key for the Maps JavaScript API, restricted to the portal's address. Without it the Member Map tab lists households with Google Maps links instead |
+| `GOOGLE_MAPS_GEOCODING_KEY` | For the Member Map | Server key for the Geocoding API. Falls back to `GOOGLE_MAPS_API_KEY`, which only works if that key is not restricted to websites |
+| `GOOGLE_MAPS_MAP_ID` | No | Map ID for Google's newer pins on the Member Map |
 | `YOUTUBE_CHANNEL` | No | Channel handle for the Livestreams tab (default `@CapshawChurch`) |
 | `YOUTUBE_CHANNEL_ID` | No | Skips the handle lookup by giving the `UC…` channel id outright |
 | `NODE_ENV` | Production only | Set to `production` to serve the React build |
