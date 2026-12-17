@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import DirectoryView from '../components/DirectoryView';
 import { EMPTY_WORK } from '../lib/work';
+import { stubPhotoResizing, uploadFromResizer } from './helpers/photoResizing';
 
 // The Member Directory beyond the basics in directoryView.test.jsx: the Find
 // by work tab and the work lines on the cards, and what the keeper can do in
@@ -207,12 +208,15 @@ describe('DirectoryView — the Edit Member box', () => {
     await openEdit({
       'PUT /api/profile/person/1/photo': { success: true, person: { ...PROFILE, has_photo: true, has_own_photo: true, photo_version: 'v2', own_photo_version: 'v2' } },
     });
+    const undo = stubPhotoResizing();
     const file = new File(['x'], 'ray.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText('Add a photo of Ray'), { target: { files: [file] } });
+    await uploadFromResizer();
     expect(await screen.findByRole('button', { name: 'Remove photo' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const harris = screen.getByText('Harris Family').closest('div.bg-white');
     await waitFor(() => expect(within(harris).getByRole('img', { name: 'Ray Harris' })).toHaveAttribute('src', '/api/profile/person/1/photo?v=v2'));
+    undo();
   });
 
   test('a save with no reason from the server still says it failed', async () => {
@@ -272,8 +276,11 @@ describe('DirectoryView — the family photo box', () => {
     const { dialog, fetchMock } = await openFamilyPhoto({
       'PUT /api/profile/person/1/family-photo': { success: true, household: [withPhoto(1), withPhoto(2)] },
     });
+    const undo = stubPhotoResizing();
     fireEvent.change(within(dialog).getByLabelText('Add a family photo'), { target: { files: [new File(['x'], 'f.jpg', { type: 'image/jpeg' })] } });
+    await uploadFromResizer();
     expect(await within(dialog).findByRole('button', { name: 'Replace family photo' })).toBeInTheDocument();
+    undo();
     expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/1/family-photo', expect.objectContaining({ method: 'PUT' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

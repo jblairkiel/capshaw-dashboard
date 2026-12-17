@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import PersonPhoto from './PersonPhoto';
 import FamilyPhotoCropper from './FamilyPhotoCropper';
+import PhotoResizer from './PhotoResizer';
 import { photoUrl } from '../lib/photos';
 
 // Putting up and taking down photos. Two kinds, kept apart on the server:
@@ -12,6 +13,9 @@ import { photoUrl } from '../lib/photos';
 //
 // Who may use these is the server's call (routes/profile.js): the directory's
 // keeper for anybody, a member for their own household.
+//
+// A picked photo is not sent as it is: PhotoResizer opens on it first, so the
+// person chooses how big it is kept and sees it at that size before it goes.
 
 const API = '/api/profile';
 
@@ -85,7 +89,8 @@ function RemoveButton({ label, disabled, onClick }) {
 
 export function OwnPhotoEditor({ person, canEdit, onSaved }) {
   const [cropping, setCropping] = useState(false);
-  const { busy, error, run } = usePhotoAction(json => { setCropping(false); onSaved(json.person); });
+  const [picked, setPicked] = useState(null);
+  const { busy, error, run } = usePhotoAction(json => { setCropping(false); setPicked(null); onSaved(json.person); });
   const url = `${API}/person/${person.id}/photo`;
   const first = person.name?.split(/\s+/)[0] || 'them';
 
@@ -107,7 +112,7 @@ export function OwnPhotoEditor({ person, canEdit, onSaved }) {
               <UploadButton
                 label={person.has_own_photo ? 'Replace photo' : `Add a photo of ${first}`}
                 disabled={busy}
-                onFile={file => run(url, { method: 'PUT', file })}
+                onFile={setPicked}
               />
               {person.has_family_photo && (
                 <button
@@ -141,6 +146,17 @@ export function OwnPhotoEditor({ person, canEdit, onSaved }) {
           onClose={() => setCropping(false)}
         />
       )}
+      {picked && (
+        <PhotoResizer
+          file={picked}
+          kind="own"
+          title={`Photo of ${first}`}
+          busy={busy}
+          saveError={error}
+          onResized={file => run(url, { method: 'PUT', file })}
+          onClose={() => setPicked(null)}
+        />
+      )}
     </div>
   );
 }
@@ -171,7 +187,8 @@ export function FamilyPhoto({ person, className = '' }) {
 }
 
 export function FamilyPhotoEditor({ person, householdSize = 1, canEdit, onSaved }) {
-  const { busy, error, run } = usePhotoAction(onSaved);
+  const [picked, setPicked] = useState(null);
+  const { busy, error, run } = usePhotoAction(json => { setPicked(null); onSaved(json); });
   const url = `${API}/person/${person.id}/family-photo`;
 
   return (
@@ -189,7 +206,7 @@ export function FamilyPhotoEditor({ person, householdSize = 1, canEdit, onSaved 
           <UploadButton
             label={person.has_family_photo ? 'Replace family photo' : 'Add a family photo'}
             disabled={busy}
-            onFile={file => run(url, { method: 'PUT', file })}
+            onFile={setPicked}
           />
           {person.has_family_photo && (
             <RemoveButton label="Remove family photo" disabled={busy} onClick={() => run(url, { method: 'DELETE' })} />
@@ -198,6 +215,17 @@ export function FamilyPhotoEditor({ person, householdSize = 1, canEdit, onSaved 
       )}
       {busy && <p className="text-xs text-gray-400">Saving…</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {picked && (
+        <PhotoResizer
+          file={picked}
+          kind="family"
+          title="Family photo"
+          busy={busy}
+          saveError={error}
+          onResized={file => run(url, { method: 'PUT', file })}
+          onClose={() => setPicked(null)}
+        />
+      )}
     </div>
   );
 }

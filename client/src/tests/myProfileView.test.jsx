@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import MyProfileView from '../components/MyProfileView';
 import { EMPTY_WORK } from '../lib/work';
+import { stubPhotoResizing, uploadFromResizer } from './helpers/photoResizing';
 
 // My Household: the member's own card and the rest of their household, email
 // choices, the directory download, the Work & School nudge and the family
@@ -278,22 +279,28 @@ describe('MyProfileView — the family photo', () => {
     const region = await screen.findByRole('region', { name: 'Family photo' });
     expect(within(region).getByText(/\(2 people\)/)).toBeInTheDocument();
 
+    const undo = stubPhotoResizing();
     const file = new File(['x'], 'family.jpg', { type: 'image/jpeg' });
     fireEvent.change(within(region).getByLabelText('Add a family photo'), { target: { files: [file] } });
+    await uploadFromResizer();
 
     expect(await within(region).findByRole('button', { name: 'Replace family photo' })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/1/family-photo', expect.objectContaining({ method: 'PUT' }));
     // Ray's own photo section now offers cropping from the family photo.
     expect(within(card('Ray Harris')).getByRole('button', { name: 'Crop from family photo' })).toBeInTheDocument();
+    undo();
   });
 
   test('a household reply without you in it keeps your own card', async () => {
     mockApi({ routes: { 'PUT /api/profile/person/1/family-photo': { success: true, household: [SAM] } } });
     render(<MyProfileView user={{}} />);
     const region = await screen.findByRole('region', { name: 'Family photo' });
+    const undo = stubPhotoResizing();
     fireEvent.change(within(region).getByLabelText('Add a family photo'), { target: { files: [new File(['x'], 'f.jpg', { type: 'image/jpeg' })] } });
+    await uploadFromResizer();
     await waitFor(() => expect(within(region).queryByText(/people\)/)).not.toBeInTheDocument());
     expect(card('Ray Harris')).toBeInTheDocument();
     expect(card('Sam Harris')).toBeInTheDocument();
+    undo();
   });
 });

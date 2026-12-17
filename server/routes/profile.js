@@ -227,6 +227,12 @@ router.get('/person/:id/photo', requireApproved, (req, res) => {
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
+// The page shrinks a photo to the size the person picks before it is sent
+// (client/src/lib/photoResize.js, whose largest choice is this). This is the
+// safety net behind it: an upload any bigger is turned away rather than kept.
+// Photos synced from capshawchurch.org do not come through here.
+const MAX_UPLOAD_SIDE = 2048;
+
 const upload = multer({
   storage: multer.memoryStorage(),
   fileFilter: (req, file, cb) => cb(null, IMAGE_MIMES.has(file.mimetype)),
@@ -263,6 +269,14 @@ function editablePerson(req, res) {
 function storeUpload(req, res) {
   if (!req.file) {
     res.status(400).json({ success: false, error: 'Choose a JPEG, PNG, GIF or WebP photo to upload' });
+    return null;
+  }
+  const size = photoStore.imageSize(req.file.buffer);
+  if (size && Math.max(size.width, size.height) > MAX_UPLOAD_SIDE) {
+    res.status(400).json({
+      success: false,
+      error: `That photo is ${size.width} × ${size.height} pixels. Choose a size of ${MAX_UPLOAD_SIDE} pixels or smaller and try again.`,
+    });
     return null;
   }
   const filename = photoStore.savePhoto({ buffer: req.file.buffer }, MAX_PHOTO_BYTES);

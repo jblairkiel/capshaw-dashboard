@@ -4,6 +4,7 @@ import DirectoryView from '../components/DirectoryView';
 import { OwnPhotoEditor, FamilyPhotoEditor } from '../components/PhotoEditor';
 import { photoUrl } from '../lib/photos';
 import { choicesFor, familiesByName } from '../lib/memberMatch';
+import { stubPhotoResizing, uploadFromResizer } from './helpers/photoResizing';
 
 // Family photos and individual ones. Anybody without a photo of their own is
 // shown with their family's, so directories that only ever had family photos
@@ -70,12 +71,16 @@ describe('DirectoryView photos', () => {
     const dialog = screen.getByRole('region', { name: 'Family photo' });
     expect(within(dialog).getByText('No family photo yet')).toBeTruthy();
 
+    const undo = stubPhotoResizing();
     const file = new File(['x'], 'us.png', { type: 'image/png' });
     fireEvent.change(within(dialog).getByLabelText('Add a family photo'), { target: { files: [file] } });
+    await uploadFromResizer();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/3/family-photo', expect.objectContaining({ method: 'PUT' })));
     const body = fetchMock.mock.calls.find(([u]) => u.endsWith('/family-photo'))[1].body;
-    expect(body.get('photo')).toBe(file);
+    // What goes is the shrunk copy, as a JPEG named after the original.
+    expect(body.get('photo')).toMatchObject({ name: 'us.jpg', type: 'image/jpeg' });
+    undo();
     expect(await screen.findAllByAltText('Nelson family')).not.toHaveLength(0);
   });
 });
@@ -89,9 +94,14 @@ describe('OwnPhotoEditor', () => {
     render(<OwnPhotoEditor person={person} canEdit onSaved={onSaved} />);
 
     expect(screen.getByText(/No photo of just Jo, so the family photo is shown instead/)).toBeTruthy();
+    const undo = stubPhotoResizing();
     fireEvent.change(screen.getByLabelText('Add a photo of Jo'), { target: { files: [new File(['x'], 'jo.png', { type: 'image/png' })] } });
+    await uploadFromResizer();
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ has_own_photo: true })));
     expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/7/photo', expect.objectContaining({ method: 'PUT' }));
+    // The size box closes once it is saved.
+    expect(screen.queryByRole('dialog', { name: 'Photo of Jo' })).toBeNull();
+    undo();
   });
 
   test('with their own photo, offers to go back to the family photo', async () => {
@@ -109,8 +119,13 @@ describe('OwnPhotoEditor', () => {
   test('shows the server\'s refusal', async () => {
     stubFetch(() => ({ success: false, error: 'You can only change photos in your own household' }));
     render(<OwnPhotoEditor person={person} canEdit onSaved={() => {}} />);
+    const undo = stubPhotoResizing();
     fireEvent.change(screen.getByLabelText('Add a photo of Jo'), { target: { files: [new File(['x'], 'jo.png', { type: 'image/png' })] } });
-    expect(await screen.findByText('You can only change photos in your own household')).toBeTruthy();
+    await uploadFromResizer();
+    // Shown in the size box, which stays open, and under the photo.
+    expect(await screen.findAllByText('You can only change photos in your own household')).toHaveLength(2);
+    expect(screen.getByRole('dialog', { name: 'Photo of Jo' })).toBeTruthy();
+    undo();
   });
 });
 
