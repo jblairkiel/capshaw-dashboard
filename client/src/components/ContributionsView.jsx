@@ -449,22 +449,25 @@ export default function ContributionsView({ user }) {
           {/* Weekly entries */}
           <div>
             <h3 className="text-sm font-semibold text-church-navy mb-2">Weekly entries</h3>
-            <div className="card p-0 overflow-hidden">
-              <table className="w-full text-sm">
+            {/* On a phone the cells are a little tighter, and if the columns
+                still don't fit the table scrolls sideways rather than cutting
+                the Total or Edit off. */}
+            <div className="card p-0 overflow-hidden overflow-x-auto" data-testid="contributions-table-scroll">
+              <table className="w-full text-sm min-w-[280px]">
                 <thead>
                   <tr className="bg-church-navy text-left text-xs text-gray-300 uppercase tracking-wide">
-                    <th className="px-4 py-3">Week of</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    {canWrite && <th className="px-4 py-3 w-16" />}
+                    <th className="px-3 sm:px-4 py-3">Week of</th>
+                    <th className="px-3 sm:px-4 py-3 text-right">Total</th>
+                    {canWrite && <th className="px-3 sm:px-4 py-3 w-16"><span className="sr-only">Edit</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={r.id ?? i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                      <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{r.date}</td>
-                      <td className="px-4 py-2 text-right font-semibold text-church-navy">{moneyPrecise.format(Number(r.amount || 0))}</td>
+                      <td className="px-3 sm:px-4 py-2 text-gray-500 whitespace-nowrap">{r.date}</td>
+                      <td className="px-3 sm:px-4 py-2 text-right font-semibold text-church-navy whitespace-nowrap">{moneyPrecise.format(Number(r.amount || 0))}</td>
                       {canWrite && (
-                        <td className="px-4 py-2 text-right">
+                        <td className="px-3 sm:px-4 py-2 text-right">
                           {r.id && (
                             <button
                               onClick={() => setEditing(r)}

@@ -398,29 +398,31 @@ export default function AttendanceView({ data, user }) {
         ))}
       </div>
 
-      {/* Table */}
-      <div className="card p-0 overflow-hidden">
-        <table className="w-full text-sm">
+      {/* Table. On a phone the Bar column is left out (the count says the
+          same thing) and the cells are a little tighter; if the columns still
+          don't fit, the table scrolls sideways instead of cutting them off. */}
+      <div className="card p-0 overflow-hidden overflow-x-auto" data-testid="attendance-table-scroll">
+        <table className="w-full text-sm min-w-[340px]">
           <thead>
             <tr className="bg-church-navy text-left text-xs text-gray-300 uppercase tracking-wide">
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Service</th>
-              <th className="px-4 py-3 text-right">Count</th>
-              <th className="px-4 py-3 w-1/3">Bar</th>
-              {canWrite && <th className="px-4 py-3 w-16" />}
+              <th className="px-3 sm:px-4 py-3">Date</th>
+              <th className="px-3 sm:px-4 py-3">Service</th>
+              <th className="px-3 sm:px-4 py-3 text-right">Count</th>
+              <th className="hidden sm:table-cell px-4 py-3 w-1/3">Bar</th>
+              {canWrite && <th className="px-3 sm:px-4 py-3 w-16"><span className="sr-only">Edit</span></th>}
             </tr>
           </thead>
           <tbody>
             {filtered.map((r, i) => (
               <tr key={r.id ?? i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                <td className="px-4 py-2 text-gray-500 whitespace-nowrap">{r.date}</td>
-                <td className="px-4 py-2">
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${svcColor(r.service)}`}>
+                <td className="px-3 sm:px-4 py-2 text-gray-500 whitespace-nowrap">{r.date}</td>
+                <td className="px-3 sm:px-4 py-2">
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${svcColor(r.service)}`}>
                     {r.service}
                   </span>
                 </td>
-                <td className="px-4 py-2 text-right font-semibold text-church-navy">{r.count}</td>
-                <td className="px-4 py-2">
+                <td className="px-3 sm:px-4 py-2 text-right font-semibold text-church-navy">{r.count}</td>
+                <td className="hidden sm:table-cell px-4 py-2" aria-hidden="true">
                   <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
                     <div
                       className="h-full bg-church-gold rounded-full"
@@ -429,7 +431,7 @@ export default function AttendanceView({ data, user }) {
                   </div>
                 </td>
                 {canWrite && (
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-3 sm:px-4 py-2 text-right">
                     {r.id && (
                       <button
                         onClick={() => setEditing(r)}

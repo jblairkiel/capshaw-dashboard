@@ -184,6 +184,40 @@ export function restoredInDarkPanels(theme) {
   return out;
 }
 
+// ─── Small gray text on phones ───────────────────────────────────────────────
+//
+// Much of the site's small print (dates, hints, "last updated" lines) is
+// text-gray-400 or text-gray-500 at 12px. On a computer that reads fine; on a
+// phone, held further off and often outdoors, the light gray all but
+// disappears: gray-400 on white is about 2.5 to 1, under the 4.5 to 1 that
+// small text needs. So on phone-width screens, in the Standard theme only, both
+// grays are darker, enough to pass on white, the cream page and gray rows.
+// Gray-600 and darker are already dark enough and stay put, and the new
+// gray-500 stays a touch lighter than gray-600, so the order light → dark is
+// kept. Dark and High contrast set their own grays and are left alone.
+export const PHONE_MAX_WIDTH = 639;   // below Tailwind's sm breakpoint
+
+export const PHONE_TEXT = {
+  text: {
+    // Contrast on white / on the cream page / on a gray-100 row.
+    'gray-400': '#666d7a',   // 5.2 / 4.8 / 4.7 to 1, was 2.5 / 2.4 / 2.3
+    'gray-500': '#4f5763',   // 7.3 / 6.8 / 6.6 to 1, was 4.8 / 4.5 / 4.4
+  },
+};
+
+// The Tailwind base styles for the above: the darker grays on phones, put back
+// to the Standard values inside the navy header and the other dark panels,
+// whose light gray text was chosen to show on dark.
+export function phoneTextBase() {
+  const standardOnly = ':root:not([data-theme])';
+  return {
+    [`@media (max-width: ${PHONE_MAX_WIDTH}px)`]: {
+      [standardOnly]: cssVars(PHONE_TEXT),
+      [DARK_PANELS.map(sel => `${standardOnly} ${sel}`).join(',\n')]: restoredInDarkPanels(PHONE_TEXT),
+    },
+  };
+}
+
 // The CSS custom properties for one theme, as a { '--name': 'r g b' } object
 // ready for Tailwind's addBase.
 export function cssVars(theme) {

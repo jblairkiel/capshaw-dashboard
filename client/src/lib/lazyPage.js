@@ -8,7 +8,7 @@ import { Component, createElement, lazy } from 'react';
 // while this tab was open and the old file names are gone. lazyPage tries
 // once more after a short pause, and if that fails too PageLoadBoundary shows
 // a message with a button that reloads the portal, which brings back the
-// current files.
+// current files (the weak-signal banner's Try again also fetches it afresh).
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -22,8 +22,27 @@ export async function loadWithRetry(loader, { retries = 1, delay = 800 } = {}) {
   }
 }
 
+// React remembers a page whose file failed and would fail it again on every
+// later visit. So a failed page is set to fetch afresh the next time a
+// PageLoadBoundary is drawn: opening another page, or the weak-signal banner
+// drawing the site again when the signal comes back (ConnectionBoundary).
+const failedPages = new Set();
+
 export function lazyPage(loader, options) {
-  return lazy(() => loadWithRetry(loader, options));
+  const fresh = () => lazy(() => loadWithRetry(loader, options).catch(error => {
+    failedPages.add(refresh);
+    throw error;
+  }));
+  const refresh = () => { current = fresh(); };
+  let current = fresh();
+  return function Page(props) {
+    return createElement(current, props);
+  };
+}
+
+function refreshFailedPages() {
+  failedPages.forEach(refresh => refresh());
+  failedPages.clear();
 }
 
 // The messages browsers give when a script file could not be fetched:
@@ -50,6 +69,7 @@ export class PageLoadBoundary extends Component {
   constructor(props) {
     super(props);
     this.state = { error: null };
+    refreshFailedPages();
   }
 
   static getDerivedStateFromError(error) {

@@ -121,3 +121,22 @@ describe('PageLoadBoundary', () => {
     console.error.mockRestore();
   });
 });
+
+test('after a failure, the next visit fetches the page afresh (as when the signal comes back)', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const loader = vi.fn()
+    .mockRejectedValueOnce(chromeError)
+    .mockResolvedValueOnce({ default: () => <p>Back again</p> });
+  const Page = lazyPage(loader, { retries: 0 });
+  const tree = key => (
+    <PageLoadBoundary key={key} onReload={() => {}}>
+      <Suspense fallback={<PageLoading />}><Page /></Suspense>
+    </PageLoadBoundary>
+  );
+  const { rerender } = render(tree('first'));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  rerender(tree('second'));
+  expect(await screen.findByText('Back again')).toBeInTheDocument();
+  expect(loader).toHaveBeenCalledTimes(2);
+  console.error.mockRestore();
+});

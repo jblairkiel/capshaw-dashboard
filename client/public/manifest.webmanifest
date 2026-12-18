@@ -1,0 +1,15 @@
+{
+  "name": "Capshaw Church of Christ Member Portal",
+  "short_name": "Capshaw",
+  "description": "This Sunday's service, the church calendar, the directory and everything else the church family shares.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f9f6f0",
+  "theme_color": "#1a2744",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

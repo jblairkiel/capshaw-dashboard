@@ -33,6 +33,7 @@ const PROFILE_STEP = {
   body: [
     'This is My Household & Preferences. Check your name, phone numbers, address and email, choose your gender, and add a photo of yourself.',
     'Then fill in Work & School, and say which worship jobs you would be glad or willing to do. Save each part as you go; everyone at your address is listed below you.',
+    'If the words are hard to read, Display on this page makes the text larger everywhere on the site, or darker with High contrast.',
     'Take your time, and choose Next when you are done.',
   ],
 };
