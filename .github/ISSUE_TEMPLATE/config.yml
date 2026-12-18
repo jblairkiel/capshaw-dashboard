@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Something broken on the portal?
+    url: https://capshaw.jblairkiel.com
+    about: Members can use "Report a problem" at the bottom of any page, which sends the page you were on with your note.
+  - name: Security problem
+    url: https://github.com/jblairkiel/capshaw-dashboard/security/advisories/new
+    about: Please report security problems privately, not as an issue.
