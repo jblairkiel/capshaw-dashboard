@@ -42,6 +42,7 @@ import MyWeekView from './components/MyWeekView';
 import WelcomeTour from './components/WelcomeTour';
 import TourReportView from './components/TourReportView';
 import { isAdmin, hasArea } from './lib/roles';
+import { dismiss as dismissConnection } from './lib/connection';
 
 const API = '/api/members';
 
@@ -774,12 +775,21 @@ export default function App() {
   // The link in a "choose a new password" email.
   const resetToken  = params.get('reset');
 
+  // When the sign-in check gets no answer at all (weak or no signal), that is
+  // said plainly. Treating it as signed out would put a member who is signed
+  // in in front of the sign-in page.
+  const [unreachable, setUnreachable] = useState(false);
+  const [authCheck, setAuthCheck] = useState(0);
+
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
       .then(j => { setUser(j?.user ?? null); setImpersonatedBy(j?.impersonatedBy ?? null); })
-      .catch(() => setUser(null));
-  }, []);
+      .catch(() => setUnreachable(true));
+  }, [authCheck]);
+
+  // This screen already says what the bottom banner would.
+  useEffect(() => { if (unreachable) dismissConnection(); }, [unreachable]);
 
   // The member's text size, theme and motion settings follow their account to
   // any device. While an admin is viewing as someone, their own screen keeps
@@ -797,6 +807,24 @@ export default function App() {
       .then(j => setProviders(Array.isArray(j?.providers) ? j.providers : []))
       .catch(() => setProviders([]));
   }, [user, providers]);
+
+  if (unreachable) {
+    return (
+      <div className="min-h-screen bg-church-cream flex items-center justify-center p-6">
+        <div role="alert" className="max-w-sm text-center">
+          <h1 className="text-xl font-serif text-church-navy mb-2">Couldn’t reach the members site</h1>
+          <p className="text-base text-gray-700 mb-5">Your signal may be weak or off. Nothing is lost; try again once you have a better signal.</p>
+          <button
+            type="button"
+            onClick={() => { setUnreachable(false); setAuthCheck(n => n + 1); }}
+            className="min-h-[44px] px-6 rounded-md bg-church-navy text-white font-semibold text-base"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (user === undefined || (user === null && providers === undefined)) {
     return (
