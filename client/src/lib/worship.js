@@ -43,6 +43,34 @@ export const DIRECTORY_FIELDS = [
   { key: 'gender', label: 'Gender', type: 'select', options: GENDER_OPTIONS },
 ];
 
+// What each contact box does on a phone: the keyboard it opens, and, for the
+// signed-in member's own household, which part of their address the phone may
+// fill in. Email uses inputMode rather than type="email", so an odd address
+// already in the directory never stops a save with the browser's own error.
+// Names, phones and emails are never autofilled: these forms are as often for
+// a spouse, a child or another member as for the person holding the phone.
+const CONTACT_INPUTS = {
+  name:    { autoCapitalize: 'words' },
+  address: { autoComplete: 'street-address' },
+  city:    { autoComplete: 'address-level2' },
+  state:   { autoComplete: 'address-level1', autoCapitalize: 'characters' },
+  zip:     { autoComplete: 'postal-code', inputMode: 'numeric' },
+  phone:   { type: 'tel' },
+  cell:    { type: 'tel' },
+  email:   { inputMode: 'email', autoCapitalize: 'none', spellCheck: false },
+};
+
+const ADDRESS_KEYS = new Set(['address', 'city', 'state', 'zip']);
+
+export function contactInputProps(key, { ownAddress = false } = {}) {
+  const { autoComplete, ...rest } = CONTACT_INPUTS[key] ?? {};
+  return {
+    type: 'text',
+    ...rest,
+    autoComplete: ownAddress && ADDRESS_KEYS.has(key) && autoComplete ? autoComplete : 'off',
+  };
+}
+
 export function levelInfo(level) {
   return PREFERENCE_LEVELS.find(l => l.id === level) ?? null;
 }

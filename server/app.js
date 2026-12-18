@@ -53,6 +53,7 @@ const myWeekRoutes               = require('./routes/myWeek');
 const memoryVerseRoutes          = require('./routes/memoryVerses');
 const paths                      = require('./lib/paths');
 const { requireSiteAuth, limitPending } = require('./middleware/auth');
+const { emptyBody } = require('./middleware/emptyBody');
 const { applyImpersonation }     = require('./middleware/impersonation');
 const { noteVisits }             = require('./lib/portalUsage');
 const usageRoutes                = require('./routes/usage');
@@ -120,6 +121,7 @@ function createApp() {
 
   app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use(express.json());
+  app.use(emptyBody);
 
   // Sessions are rows in the database, not entries in this process's memory,
   // so a member stays signed in across a restart or a deploy.
@@ -253,7 +255,7 @@ function createApp() {
         res.sendFile(path.join(clientDist, `${page}.html`));
       });
     }
-    app.get('*', staticRateLimit, (req, res) => {
+    app.get('/{*splat}', staticRateLimit, (req, res) => {
       res.sendFile(path.join(clientDist, 'index.html'));
     });
   }

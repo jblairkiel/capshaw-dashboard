@@ -121,6 +121,22 @@ describe('MyProfileView — household cards', () => {
     expect(JSON.parse(patch[1].body)).toMatchObject({ name: 'Raymond Harris', gender: '', cell: '(256) 555-0101' });
   });
 
+  test('contact boxes open the right phone keyboard, and only the address autofills', async () => {
+    mockApi();
+    render(<MyProfileView user={{}} />);
+    await screen.findByText('Ray Harris');
+    const ray = card('Ray Harris');
+    const cell = within(ray).getByDisplayValue('(256) 555-0101');
+    expect(cell).toHaveAttribute('type', 'tel');
+    expect(cell).toHaveAttribute('autocomplete', 'off');
+    const email = within(ray).getByDisplayValue('ray@example.com');
+    expect(email).toHaveAttribute('type', 'text');
+    expect(email).toHaveAttribute('inputmode', 'email');
+    expect(within(ray).getByPlaceholderText('35749')).toHaveAttribute('autocomplete', 'postal-code');
+    expect(within(ray).getByPlaceholderText('123 Main St')).toHaveAttribute('autocomplete', 'street-address');
+    expect(within(ray).getByPlaceholderText('First Last')).toHaveAttribute('autocomplete', 'off');
+  });
+
   test('saving another member\'s details updates only that card', async () => {
     mockApi({ routes: { 'PATCH /api/profile/person/2': { success: true, person: { ...SAM, cell: '(256) 555-0199' } } } });
     render(<MyProfileView user={{}} />);

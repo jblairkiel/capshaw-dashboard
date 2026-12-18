@@ -6,6 +6,7 @@ const express = require('express');
 const multer  = require('multer');
 const router  = express.Router();
 const { requireApproved } = require('../middleware/auth');
+const { numericParams } = require('../middleware/numericParams');
 const actionLog = require('../lib/actionLog');
 const jeopardy  = require('../lib/jeopardy');
 
@@ -57,7 +58,7 @@ router.get('/', (req, res) => {
 });
 
 // GET /api/jeopardy/:id — one game with its board, for playing.
-router.get('/:id(\\d+)', (req, res) => {
+router.get('/:id', numericParams('id'), (req, res) => {
   const game = jeopardy.get(req.params.id, req.user);
   if (!game) return res.status(404).json({ success: false, error: 'No such game' });
   res.json({ success: true, game });
@@ -82,7 +83,7 @@ router.post('/', receive, async (req, res) => {
 // PUT /api/jeopardy/:id (multipart: title?, author?, file?) — rename a game,
 // change its author, or replace its board with a corrected template. The link
 // stays the same.
-router.put('/:id(\\d+)', receive, async (req, res) => {
+router.put('/:id', numericParams('id'), receive, async (req, res) => {
   let board;
   if (req.file) {
     const read = await boardFromUpload(req);
@@ -109,7 +110,7 @@ router.put('/:id(\\d+)', receive, async (req, res) => {
 });
 
 // DELETE /api/jeopardy/:id
-router.delete('/:id(\\d+)', (req, res) => {
+router.delete('/:id', numericParams('id'), (req, res) => {
   const result = jeopardy.remove(req.user, req.params.id);
   if (result.error) return fail(res, result);
   actionLog.record(req.user, {
