@@ -1,47 +1,52 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Header from './components/Header';
-import CalendarView from './components/CalendarView';
-import AttendanceView from './components/AttendanceView';
-import LivestreamsView from './components/LivestreamsView';
-import VisitorTracker from './components/VisitorTracker';
-import AnniversariesView from './components/AnniversariesView';
-import LeadershipView from './components/LeadershipView';
-import BibleClassView from './components/BibleClassView';
-import AnnouncementsView from './components/AnnouncementsView';
-import AnnouncementsDisplay from './components/AnnouncementsDisplay';
 import LoginPage from './components/LoginPage';
 import WaitingForApproval from './components/WaitingForApproval';
-import UsersView from './components/UsersView';
-import UpcomingServiceView from './components/UpcomingServiceView';
-import DatabaseAdminView from './components/DatabaseAdminView';
-import DirectoryView from './components/DirectoryView';
-import MyProfileView from './components/MyProfileView';
 import { applyDisplay } from './lib/displayPrefs';
 import MobileNav from './components/MobileNav';
-import InboxView from './components/InboxView';
-import MailGroupsView from './components/MailGroupsView';
-import EmailsView from './components/EmailsView';
-import ReportsPage from './components/reports/ReportsPage';
-import ServiceRosterView from './components/ServiceRosterView';
-import ActionHistoryView from './components/ActionHistoryView';
-import WeeklyBulletinView from './components/WeeklyBulletinView';
 import ImpersonationBanner from './components/ImpersonationBanner';
-import GroupsView from './components/GroupsView';
-import BugReportDialog from './components/BugReportDialog';
-import BugReportsView from './components/BugReportsView';
-import HowItWorksView from './components/HowItWorksView';
-import MemberMatchView from './components/MemberMatchView';
-import ContributionsView from './components/ContributionsView';
-import MemberAttendanceView from './components/MemberAttendanceView';
-import MailDeliveryView from './components/MailDeliveryView';
-import CommunionPrepView from './components/CommunionPrepView';
-import RotationsView from './components/RotationsView';
-import SignupsView from './components/SignupsView';
 import MyWeekView from './components/MyWeekView';
 import WelcomeTour from './components/WelcomeTour';
-import TourReportView from './components/TourReportView';
+import BugReportDialog from './components/BugReportDialog';
 import { isAdmin, hasArea } from './lib/roles';
+import { lazyPage, PageLoadBoundary, PageLoading } from './lib/lazyPage';
+
+// Every page but My Week arrives in its own file, fetched the first time
+// somebody opens it, so a phone downloads only what the sign-in page, the
+// menu and My Week need before anything shows. See lib/lazyPage.js.
+const CalendarView         = lazyPage(() => import('./components/CalendarView'));
+const AttendanceView       = lazyPage(() => import('./components/AttendanceView'));
+const LivestreamsView      = lazyPage(() => import('./components/LivestreamsView'));
+const VisitorTracker       = lazyPage(() => import('./components/VisitorTracker'));
+const AnniversariesView    = lazyPage(() => import('./components/AnniversariesView'));
+const LeadershipView       = lazyPage(() => import('./components/LeadershipView'));
+const BibleClassView       = lazyPage(() => import('./components/BibleClassView'));
+const AnnouncementsView    = lazyPage(() => import('./components/AnnouncementsView'));
+const AnnouncementsDisplay = lazyPage(() => import('./components/AnnouncementsDisplay'));
+const UsersView            = lazyPage(() => import('./components/UsersView'));
+const UpcomingServiceView  = lazyPage(() => import('./components/UpcomingServiceView'));
+const DatabaseAdminView    = lazyPage(() => import('./components/DatabaseAdminView'));
+const DirectoryView        = lazyPage(() => import('./components/DirectoryView'));
+const MyProfileView        = lazyPage(() => import('./components/MyProfileView'));
+const InboxView            = lazyPage(() => import('./components/InboxView'));
+const MailGroupsView       = lazyPage(() => import('./components/MailGroupsView'));
+const EmailsView           = lazyPage(() => import('./components/EmailsView'));
+const ReportsPage          = lazyPage(() => import('./components/reports/ReportsPage'));
+const ServiceRosterView    = lazyPage(() => import('./components/ServiceRosterView'));
+const ActionHistoryView    = lazyPage(() => import('./components/ActionHistoryView'));
+const WeeklyBulletinView   = lazyPage(() => import('./components/WeeklyBulletinView'));
+const GroupsView           = lazyPage(() => import('./components/GroupsView'));
+const BugReportsView       = lazyPage(() => import('./components/BugReportsView'));
+const HowItWorksView       = lazyPage(() => import('./components/HowItWorksView'));
+const MemberMatchView      = lazyPage(() => import('./components/MemberMatchView'));
+const ContributionsView    = lazyPage(() => import('./components/ContributionsView'));
+const MemberAttendanceView = lazyPage(() => import('./components/MemberAttendanceView'));
+const MailDeliveryView     = lazyPage(() => import('./components/MailDeliveryView'));
+const CommunionPrepView    = lazyPage(() => import('./components/CommunionPrepView'));
+const RotationsView        = lazyPage(() => import('./components/RotationsView'));
+const SignupsView          = lazyPage(() => import('./components/SignupsView'));
+const TourReportView       = lazyPage(() => import('./components/TourReportView'));
 
 const API = '/api/members';
 
@@ -556,6 +561,11 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
         </div>
       )}
 
+      {/* Each page's file is fetched the first time it is opened; the spinner
+          shows meanwhile, and a file that cannot be fetched gets a Try again
+          message instead of a blank screen. */}
+      <PageLoadBoundary key={activeTab}>
+      <Suspense fallback={<PageLoading />}>
       {/* Standalone tabs (no scraped data needed) */}
       {!updating && activeTab === 'my-week' && (
         <main className="w-full max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
@@ -721,6 +731,8 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           {activeTab === 'anniversaries' && <AnniversariesView data={siteData.anniversaries} canEdit={hasArea(user, 'directory')} />}
         </main>
       )}
+      </Suspense>
+      </PageLoadBoundary>
 
       <footer className="py-6 text-center text-sm text-gray-500 border-t border-gray-200 mt-auto">
         <p>Capshaw Church of Christ &mdash; Member Portal</p>
@@ -843,7 +855,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/display" element={<AnnouncementsDisplay />} />
+        <Route path="/display" element={
+          <PageLoadBoundary><Suspense fallback={<PageLoading />}><AnnouncementsDisplay /></Suspense></PageLoadBoundary>
+        } />
         <Route
           path="/*"
           element={
