@@ -88,7 +88,7 @@ describe('the list of sign-ups', () => {
     mockApi([index([])]);
     const { unmount } = render(<SignupsView />);
     await screen.findByText(/No sign-ups coming up/);
-    expect(window.location.pathname).toBe('/signups');
+    await waitFor(() => expect(window.location.pathname).toBe('/signups'));
     expect(window.history.state).toEqual({ idx: 2, key: 'k' });
     // Leaving the page is the portal's to show in the address bar, not this page's.
     unmount();

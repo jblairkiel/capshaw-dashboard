@@ -208,7 +208,7 @@ describe('App — deep links from generated emails', () => {
     render(<App />);
 
     await screen.findByText('North Harvest');
-    expect(window.location.search).toBe('');
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   test('?page=rotations&rotation=5 opens that rotation, under the rotation\'s own address', async () => {
@@ -228,7 +228,7 @@ describe('App — deep links from generated emails', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Baby shower hosts' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/rotations/5');
+    await waitFor(() => expect(window.location.pathname).toBe('/rotations/5'));
     expect(window.location.search).toBe('');
   });
 
