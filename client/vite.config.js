@@ -22,6 +22,14 @@ export default defineConfig({
       reportsDirectory: './coverage',
       include: ['src/**/*.{js,jsx}'],
       exclude: ['src/tests/**', 'src/main.jsx'],
+      // Floors a little under today's figures, so a change that drops a
+      // page's tests fails the pipeline instead of slipping through.
+      thresholds: {
+        statements: 95,
+        branches: 89,
+        functions: 94,
+        lines: 96,
+      },
     },
   },
 });

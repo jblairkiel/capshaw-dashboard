@@ -1,13 +1,17 @@
 const express = require('express');
 const router  = express.Router();
+const multer  = require('multer');
 const db      = require('../db');
 const { requireAuth, requireApproved, holdsArea } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
 const photoStore = require('../lib/photoStore');
 const directoryVcard = require('../lib/directoryVcard');
 const worship = require('../lib/worship');
+const displayPrefs = require('../lib/displayPrefs');
+const personWork = require('../lib/personWork');
+const personDates = require('../lib/personDates');
 const {
-  sameHousehold,
+  sameHousehold, photoOf,
   WORSHIP_ROLES, PREFERENCE_LEVELS,
   EDITABLE_FIELDS, GENDERS, isGender,
 } = require('../lib/people');
@@ -26,14 +30,35 @@ function householdOf(person) {
     .filter(other => sameHousehold(person, other));
 }
 
-// A person plus everything the profile screens render about them.
+// A short, stable token for a stored photo, so a page can ask for the new
+// picture the moment one is replaced instead of the one its browser cached.
+const photoVersion = file => (file ? file.slice(0, 12) : '');
+
+// A person plus everything the profile screens render about them. The photo
+// filenames stay on the server; the page learns only whether there is one of
+// each kind, and which the face shown is.
 function personPayload(person) {
-  const { edited_fields, photo, ...fields } = person;
+  // Membership and the roster override are the schedule keeper's to record
+  // (routes/serving.js), so they stay out of the household and directory
+  // screens.
+  const { edited_fields, photo, own_photo, membership, worship_participant, ...fields } = person;
+  const face = photoOf(person);
   return {
     ...fields,
     edited_fields: safeParse(edited_fields),
-    has_photo: !!photo,
+    has_photo:        !!face,
+    has_own_photo:    !!own_photo,
+    has_family_photo: !!photo,
+    photo_version:    photoVersion(face),
+    own_photo_version:    photoVersion(own_photo),
+    family_photo_version: photoVersion(photo),
     worship: { preferences: worship.preferencesOf(person.id), notes: worship.notesOf(person.id) },
+    // Only people who may edit this person get here (canEdit), so the whole
+    // record, the K-12 school name included, is theirs to see.
+    work: personWork.get(person.id),
+    // Birthday and anniversary, years included: the same people may change
+    // them. Other members see only the month and day (lib/personDates.js).
+    dates: personDates.get(person.id),
   };
 }
 
@@ -72,9 +97,7 @@ router.get('/me', requireAuth, (req, res) => {
     roles:        WORSHIP_ROLES,
     levels:       PREFERENCE_LEVELS,
     fields:       EDITABLE_FIELDS,
-    // Everyone is opted into the monthly worship summary until they say
-    // otherwise, so this reflects the column's default of on.
-    notifications: { monthlyReport: req.user.wants_monthly_report !== 0 },
+    notifications: notificationsOf(req.user),
     genders:      GENDERS.filter(Boolean),
     // The directory area edits from the directory screen; members edit their
     // own household.
@@ -94,18 +117,44 @@ router.get('/person/:id', requireApproved, (req, res) => {
   res.json({ success: true, person: personPayload(person), household: householdOf(person).map(personPayload) });
 });
 
+// Everyone is opted into both until they say otherwise, so these reflect the
+// columns' default of on.
+function notificationsOf(user) {
+  return {
+    monthlyReport: user?.wants_monthly_report !== 0,
+    weeklyEmail: user?.wants_weekly_email !== 0,
+  };
+}
+
 // ─── PATCH /api/profile/notifications ─────────────────────────────────────────
 // Anyone signed in can turn their own emails off; nobody can change anyone
 // else's.
 
 router.patch('/notifications', requireAuth, (req, res) => {
-  const wanted = req.body?.monthlyReport;
-  if (typeof wanted !== 'boolean') {
-    return res.status(400).json({ success: false, error: 'monthlyReport must be true or false' });
+  const columns = { monthlyReport: 'wants_monthly_report', weeklyEmail: 'wants_weekly_email' };
+  const given = Object.keys(columns).filter(k => req.body?.[k] !== undefined);
+  if (!given.length || given.some(k => typeof req.body[k] !== 'boolean')) {
+    return res.status(400).json({ success: false, error: 'monthlyReport or weeklyEmail must be true or false' });
   }
 
-  db.prepare('UPDATE users SET wants_monthly_report = ? WHERE id = ?').run(wanted ? 1 : 0, req.user.id);
-  res.json({ success: true, notifications: { monthlyReport: wanted } });
+  for (const key of given) {
+    db.prepare(`UPDATE users SET ${columns[key]} = ? WHERE id = ?`).run(req.body[key] ? 1 : 0, req.user.id);
+  }
+  const user = db.prepare('SELECT wants_monthly_report, wants_weekly_email FROM users WHERE id = ?').get(req.user.id);
+  res.json({ success: true, notifications: notificationsOf(user) });
+});
+
+// ─── PATCH /api/profile/display ───────────────────────────────────────────────
+// A member's own display settings (lib/displayPrefs.js). Only the settings sent
+// change; the rest keep their current value. Nobody can change anyone else's.
+
+router.patch('/display', requireAuth, (req, res) => {
+  const row = db.prepare('SELECT display_prefs FROM users WHERE id = ?').get(req.user.id);
+  const { prefs, error } = displayPrefs.merge(row?.display_prefs, req.body);
+  if (error) return res.status(400).json({ success: false, error });
+
+  db.prepare('UPDATE users SET display_prefs = ? WHERE id = ?').run(JSON.stringify(prefs), req.user.id);
+  res.json({ success: true, display: prefs });
 });
 
 // ─── GET /api/profile/directory.vcf ──────────────────────────────────────────
@@ -128,6 +177,21 @@ router.get('/directory.vcf', requireApproved, (req, res) => {
 });
 
 // ─── GET /api/profile/person/:id/photo ────────────────────────────────────────
+// The face shown for a person: their own photo, or their family's when they
+// have none. ?kind=own or ?kind=family asks for one in particular, which is
+// what the photo editor shows.
+
+// A fixed choice rather than a lookup table: nothing in the query string is
+// ever used to pick a function, so ?kind=constructor and friends just get a 400.
+// Returns undefined for a kind it does not know.
+function photoOfKind(person, kind) {
+  switch (kind) {
+    case 'face':   return photoOf(person);
+    case 'own':    return person.own_photo;
+    case 'family': return person.photo;
+    default:       return undefined;
+  }
+}
 
 router.get('/person/:id/photo', requireApproved, (req, res) => {
   const person = getPerson(req.params.id);
@@ -136,14 +200,156 @@ router.get('/person/:id/photo', requireApproved, (req, res) => {
     return res.status(403).json({ success: false, error: 'You can only view photos in your own household' });
   }
 
-  const file = photoStore.photoPath(person.photo);
-  if (!person.photo || !file || !photoStore.exists(person.photo)) {
+  const kind = typeof req.query.kind === 'string' ? req.query.kind : 'face';
+  const filename = photoOfKind(person, kind);
+  if (filename === undefined) return res.status(400).json({ success: false, error: 'kind must be own or family' });
+  const file = photoStore.photoPath(filename);
+  if (!filename || !file || !photoStore.exists(filename)) {
     return res.status(404).json({ success: false, error: 'No photo on file' });
   }
 
   // Content-addressed filenames never change contents, so this is safe to keep.
+  // The page adds ?v= with the photo's version, so a replaced photo is a new URL.
   res.set('Cache-Control', 'private, max-age=86400');
   res.sendFile(file);
+});
+
+// ─── Uploading photos ─────────────────────────────────────────────────────────
+// A person's own photo belongs to them; the family photo belongs to everybody
+// at the address and changes for all of them at once. Either may be put up or
+// taken down by anyone who may edit that person (canEdit): the directory's
+// keeper for anybody, a member for their own household.
+//
+// An uploaded or removed photo is marked edited, like a typed-in field, so the
+// next sync from capshawchurch.org does not put the site's portrait back over
+// it (lib/directorySync.js) — and so the row is not pruned as a scrape artefact.
+
+const IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+// The page shrinks a photo to the size the person picks before it is sent
+// (client/src/lib/photoResize.js, whose largest choice is this). This is the
+// safety net behind it: an upload any bigger is turned away rather than kept.
+// Photos synced from capshawchurch.org do not come through here.
+const MAX_UPLOAD_SIDE = 2048;
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: (req, file, cb) => cb(null, IMAGE_MIMES.has(file.mimetype)),
+  limits: { fileSize: MAX_PHOTO_BYTES },
+});
+
+// multer's own errors (a file over the limit) as a plain 400 rather than a 500.
+function receivePhoto(req, res, next) {
+  upload.single('photo')(req, res, err => {
+    if (err) {
+      const tooBig = err.code === 'LIMIT_FILE_SIZE';
+      return res.status(400).json({ success: false, error: tooBig ? 'That photo is larger than 5 MB' : 'That photo could not be uploaded' });
+    }
+    next();
+  });
+}
+
+function markEdited(person, field) {
+  const edited = new Set(safeParse(person.edited_fields));
+  edited.add(field);
+  return JSON.stringify([...edited]);
+}
+
+function editablePerson(req, res) {
+  const person = getPerson(req.params.id);
+  if (!person) { res.status(404).json({ success: false, error: 'Person not found' }); return null; }
+  if (!canEdit(req.user, person)) {
+    res.status(403).json({ success: false, error: 'You can only change photos in your own household' });
+    return null;
+  }
+  return person;
+}
+
+function storeUpload(req, res) {
+  if (!req.file) {
+    res.status(400).json({ success: false, error: 'Choose a JPEG, PNG, GIF or WebP photo to upload' });
+    return null;
+  }
+  const size = photoStore.imageSize(req.file.buffer);
+  if (size && Math.max(size.width, size.height) > MAX_UPLOAD_SIDE) {
+    res.status(400).json({
+      success: false,
+      error: `That photo is ${size.width} × ${size.height} pixels. Choose a size of ${MAX_UPLOAD_SIDE} pixels or smaller and try again.`,
+    });
+    return null;
+  }
+  const filename = photoStore.savePhoto({ buffer: req.file.buffer }, MAX_PHOTO_BYTES);
+  if (!filename) res.status(400).json({ success: false, error: 'That file could not be read as a photo' });
+  return filename;
+}
+
+function photoArea(user) {
+  return holdsArea(user, 'directory') ? 'directory' : 'my-household';
+}
+
+// Writes one person's own photo ('' removes it).
+function setOwnPhoto(req, res, person, filename) {
+  db.prepare('UPDATE directory SET own_photo = ?, edited_fields = ? WHERE id = ?')
+    .run(filename, markEdited(person, 'own_photo'), person.id);
+  actionLog.record(req.user, {
+    area:     photoArea(req.user),
+    action:   'update',
+    entity:   'directory photo',
+    entityId: person.id,
+    summary:  filename ? `Put up a photo of ${person.name}` : `Took down ${person.name}'s own photo`,
+  });
+  res.json({ success: true, person: personPayload(getPerson(person.id)) });
+}
+
+// Writes the family photo for everybody at the person's address ('' removes it).
+function setFamilyPhoto(req, res, person, filename) {
+  const household = householdOf(person);
+  const update = db.prepare('UPDATE directory SET photo = ?, edited_fields = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const member of household) update.run(filename, markEdited(member, 'photo'), member.id);
+  })();
+  actionLog.record(req.user, {
+    area:     photoArea(req.user),
+    action:   'update',
+    entity:   'directory photo',
+    entityId: person.id,
+    summary:  `${filename ? 'Put up' : 'Took down'} the family photo for ${household.map(m => m.name).join(', ')}`,
+    details:  { household: household.map(m => m.id) },
+  });
+  res.json({
+    success:   true,
+    person:    personPayload(getPerson(person.id)),
+    household: householdOf(person).map(personPayload),
+  });
+}
+
+// ─── PUT/DELETE /api/profile/person/:id/photo — one person's own photo ───────
+
+router.put('/person/:id/photo', requireApproved, receivePhoto, (req, res) => {
+  const person = editablePerson(req, res);
+  if (!person) return;
+  const filename = storeUpload(req, res);
+  if (filename) setOwnPhoto(req, res, person, filename);
+});
+
+router.delete('/person/:id/photo', requireApproved, (req, res) => {
+  const person = editablePerson(req, res);
+  if (person) setOwnPhoto(req, res, person, '');
+});
+
+// ─── PUT/DELETE /api/profile/person/:id/family-photo — the household's ───────
+
+router.put('/person/:id/family-photo', requireApproved, receivePhoto, (req, res) => {
+  const person = editablePerson(req, res);
+  if (!person) return;
+  const filename = storeUpload(req, res);
+  if (filename) setFamilyPhoto(req, res, person, filename);
+});
+
+router.delete('/person/:id/family-photo', requireApproved, (req, res) => {
+  const person = editablePerson(req, res);
+  if (person) setFamilyPhoto(req, res, person, '');
 });
 
 // ─── PATCH /api/profile/person/:id — contact details ──────────────────────────
@@ -213,6 +419,60 @@ router.put('/person/:id/worship', requireApproved, (req, res) => {
     entityId: person.id,
     summary:  `Updated ${person.name}'s worship preferences`,
     details:  { preferences },
+  });
+  res.json({ success: true, person: personPayload(getPerson(person.id)) });
+});
+
+// ─── PUT /api/profile/person/:id/work — Work & School ────────────────────────
+// The whole section at once (lib/personWork.js): sending it empty clears it.
+
+router.put('/person/:id/work', requireApproved, (req, res) => {
+  const person = getPerson(req.params.id);
+  if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+  if (!canEdit(req.user, person)) {
+    return res.status(403).json({ success: false, error: 'You can only edit your own household' });
+  }
+
+  const { work, error } = personWork.normalize(req.body);
+  if (error) return res.status(400).json({ success: false, error });
+
+  const before = personWork.get(person.id);
+  const after  = personWork.save(person.id, work, req.user.id);
+  const line   = personWork.displayLine(after);
+  actionLog.record(req.user, {
+    area:     holdsArea(req.user, 'directory') ? 'directory' : 'my-household',
+    action:   'update',
+    entity:   'work and school',
+    entityId: person.id,
+    summary:  line ? `Updated ${person.name}'s work and school: ${line}` : `Cleared ${person.name}'s work and school`,
+    before,
+    after,
+  });
+  res.json({ success: true, person: personPayload(getPerson(person.id)), line });
+});
+
+// ─── PUT /api/profile/person/:id/dates — birthday and anniversary ─────────────
+// Both at once (lib/personDates.js): leaving one blank clears it. The years are
+// kept to the church office; the history names the days but not the years.
+
+router.put('/person/:id/dates', requireApproved, (req, res) => {
+  const person = getPerson(req.params.id);
+  if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
+  if (!canEdit(req.user, person)) {
+    return res.status(403).json({ success: false, error: 'You can only edit your own household' });
+  }
+
+  const { dates, error } = personDates.normalize(req.body);
+  if (error) return res.status(400).json({ success: false, error });
+
+  personDates.save(person.id, dates, req.user.id);
+  const line = personDates.describe(dates);
+  actionLog.record(req.user, {
+    area:     holdsArea(req.user, 'directory') ? 'directory' : 'my-household',
+    action:   'update',
+    entity:   'birthday and anniversary',
+    entityId: person.id,
+    summary:  line ? `Updated ${person.name}'s ${line}` : `Cleared ${person.name}'s birthday and anniversary`,
   });
   res.json({ success: true, person: personPayload(getPerson(person.id)) });
 });

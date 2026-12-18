@@ -46,7 +46,17 @@ function GroupDetail({ groupKey, onBack, onChanged }) {
     } catch (e) { setError(e.message); }
   }
 
-  if (!data) return <div className="card text-sm text-gray-500">Loading…</div>;
+  if (!data) {
+    if (error) {
+      return (
+        <div className="space-y-4">
+          <button onClick={onBack} className="text-sm text-church-gold hover:text-church-navy">← All groups</button>
+          <div role="alert" className="card text-sm text-red-600">{error}</div>
+        </div>
+      );
+    }
+    return <div className="card text-sm text-gray-500">Loading…</div>;
+  }
 
   const members    = data.members ?? [];
   const alreadyIn  = new Set(members.map(m => m.directoryId).filter(Boolean));

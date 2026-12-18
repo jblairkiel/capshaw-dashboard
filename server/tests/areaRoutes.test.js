@@ -143,6 +143,51 @@ describe('/api/records', () => {
   });
 });
 
+// ─── Birthday years ─────────────────────────────────────────────────────────────
+
+describe('/api/records/anniversaries — the year', () => {
+  const ROW = () => db.prepare(
+    "INSERT INTO anniversaries (month, date, names, month_num, day) VALUES ('March', '3/14', 'Ray Harris', 3, 14)"
+  ).run().lastInsertRowid;
+  const setYear = (id, year, user = ADMIN) =>
+    request(buildApp(user)).patch(`/api/records/anniversaries/${id}`).send({ year });
+
+  beforeEach(() => { db.prepare('DELETE FROM anniversaries').run(); });
+
+  test('a four-digit year is kept, and blank clears it', async () => {
+    const id = ROW();
+    const set = await setYear(id, '1962');
+    expect(set.status).toBe(200);
+    expect(set.body.row.year).toBe(1962);
+    expect((await setYear(id, '')).body.row.year).toBeNull();
+  });
+
+  test('anything else is turned away', async () => {
+    const id = ROW();
+    for (const year of ['62', 'nineteen', 1899, new Date().getFullYear() + 1]) {
+      const res = await setYear(id, year);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/four digits/);
+    }
+    expect(db.prepare('SELECT year FROM anniversaries WHERE id = ?').get(id).year).toBeNull();
+  });
+
+  test('only whoever looks after the directory may set it', async () => {
+    expect((await setYear(ROW(), '1962', MEMBER)).status).toBe(403);
+  });
+
+  test('a hidden year is left out for members, and kept for admins', async () => {
+    const id = ROW();
+    const set = await request(buildApp(ADMIN)).patch(`/api/records/anniversaries/${id}`).send({ year: '1962', hide_year: true });
+    expect(set.body.row).toMatchObject({ year: 1962, hide_year: 1 });
+
+    const member = await request(buildApp(MEMBER)).get('/api/records/anniversaries');
+    expect(member.body.rows.find(r => r.id === id).year).toBeNull();
+    const admin = await request(buildApp(ADMIN)).get('/api/records/anniversaries');
+    expect(admin.body.rows.find(r => r.id === id).year).toBe(1962);
+  });
+});
+
 // ─── Contributions ──────────────────────────────────────────────────────────────
 //
 // Entering a new week's total is the contributions area's alone — reading is
@@ -205,6 +250,36 @@ describe('/api/records/contributions', () => {
 // ─── Guests ───────────────────────────────────────────────────────────────────
 
 describe('/api/visitors', () => {
+  describe('the services a guest can be recorded at', () => {
+    const services = async () => (await request(buildApp(MEMBER)).get('/api/visitors')).body.services;
+    let saved;
+    beforeEach(() => { saved = db.prepare('SELECT * FROM service_types').all(); });
+    afterEach(() => {
+      db.prepare('DELETE FROM service_types').run();
+      const put = db.prepare('INSERT INTO service_types (id, name, sort_order, active, created_at, tracking, weekday, song_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const r of saved) put.run(r.id, r.name, r.sort_order, r.active, r.created_at, r.tracking, r.weekday, r.song_names);
+    });
+
+    test('Sunday morning and evening and Wednesday night are the everyday three, by their own names', async () => {
+      expect(await services()).toEqual({
+        everyday: [
+          { label: 'Sun AM', name: 'Sunday AM Worship' },
+          { label: 'Sun PM', name: 'Sunday PM Worship' },
+          { label: 'Wed PM', name: 'Wednesday Bible Study' },
+        ],
+        other: ['Sunday Bible Study', 'Gospel Meeting', 'Monthly Singing'],
+      });
+    });
+
+    test('a renamed service keeps its button, and a retired one is no longer offered', async () => {
+      db.prepare("UPDATE service_types SET name = 'Lord''s Day Evening' WHERE name = 'Sunday PM Worship'").run();
+      db.prepare("UPDATE service_types SET active = 0 WHERE name = 'Monthly Singing'").run();
+      const { everyday, other } = await services();
+      expect(everyday[1]).toEqual({ label: 'Sun PM', name: "Lord's Day Evening" });
+      expect(other).not.toContain('Monthly Singing');
+    });
+  });
+
   test('a guest carries their name and details, not just visit dates', async () => {
     const created = await request(buildApp(GUESTS))
       .post('/api/visitors')
@@ -677,5 +752,52 @@ describe('a guest\'s follow-up', () => {
     db.prepare('DELETE FROM visitors WHERE id = ?').run(guest.id);
 
     expect(startFollowUp(guest, person)).toMatchObject({ status: 400 });
+  });
+});
+
+// ─── The member directory ─────────────────────────────────────────────────────
+// Every approved member may read it, the way "Add the directory to my phone"
+// already hands it to them. The notes are the directory keepers' own.
+
+describe('/api/records/directory', () => {
+  const KEEPER = { id: 8, role: 'approved', name: 'Kay', areas: ['directory'] };
+
+  beforeEach(() => {
+    db.prepare('DELETE FROM directory').run();
+    db.prepare(
+      `INSERT INTO directory (name, address, city, state, zip, phone, cell, email, notes)
+       VALUES ('Ray Harris', '1 Oak St', 'Harvest', 'AL', '35749', '(256) 555-0100', '(256) 555-0101', 'ray@example.com', 'Keeper note')`
+    ).run();
+  });
+
+  test('an approved member sees everybody, without the keepers\' notes', async () => {
+    const res = await request(buildApp(MEMBER)).get('/api/records/directory');
+    expect(res.status).toBe(200);
+    expect(res.body.canWrite).toBe(false);
+    expect(res.body.rows[0]).toMatchObject({
+      name: 'Ray Harris', address: '1 Oak St', phone: '(256) 555-0100', cell: '(256) 555-0101', email: 'ray@example.com',
+    });
+    expect(res.body.rows[0]).not.toHaveProperty('notes');
+  });
+
+  test('whoever looks after the directory, and an admin, see the notes too', async () => {
+    for (const user of [KEEPER, ADMIN]) {
+      const res = await request(buildApp(user)).get('/api/records/directory');
+      expect(res.status).toBe(200);
+      expect(res.body.canWrite).toBe(true);
+      expect(res.body.rows[0].notes).toBe('Keeper note');
+    }
+  });
+
+  test('an account still waiting to be approved may not read it', async () => {
+    const res = await request(buildApp(PENDING)).get('/api/records/directory');
+    expect(res.status).toBe(403);
+    expect(res.body.rows).toBeUndefined();
+  });
+
+  test('a member without the area may still not change it', async () => {
+    const res = await request(buildApp(MEMBER)).post('/api/records/directory').send({ name: 'Somebody New' });
+    expect(res.status).toBe(403);
+    expect(db.prepare('SELECT COUNT(*) n FROM directory').get().n).toBe(1);
   });
 });
