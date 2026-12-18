@@ -228,3 +228,28 @@ describe('who may write', () => {
     expect(removed.status).toBe(200);
   });
 });
+
+describe('GET /api/announcements/:id/calendar.ics', () => {
+  const db = require('../db');
+
+  test('sends a dated event as a calendar file', async () => {
+    const { lastInsertRowid: id } = db
+      .prepare("INSERT INTO announcements (type,title,event_date,event_time,location) VALUES ('event','Gospel Meeting','2027-03-14','7:00 PM','Main Auditorium')")
+      .run();
+    const res = await request(buildApp(APPROVED_USER)).get(`/api/announcements/${id}/calendar.ics`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/calendar/);
+    expect(res.headers['content-disposition']).toBe('attachment; filename="gospel-meeting.ics"');
+    expect(res.text).toContain('SUMMARY:Gospel Meeting');
+    expect(res.text).toContain('DTSTART;TZID=America/Chicago:20270314T190000');
+  });
+
+  test('an undated notice, a hidden one, or one that does not exist is not found', async () => {
+    const { lastInsertRowid: undated } = db.prepare("INSERT INTO announcements (title) VALUES ('Notice')").run();
+    const { lastInsertRowid: hidden } = db.prepare("INSERT INTO announcements (title,event_date,active) VALUES ('Old','2027-01-01',0)").run();
+    for (const id of [undated, hidden, 99999]) {
+      const res = await request(buildApp(APPROVED_USER)).get(`/api/announcements/${id}/calendar.ics`);
+      expect(res.status).toBe(404);
+    }
+  });
+});

@@ -3,6 +3,7 @@ const router  = express.Router();
 const db      = require('../db');
 const { holdsArea } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
+const { buildEventIcs, icsFileName } = require('../lib/eventIcs');
 
 // ─── Who may write here ───────────────────────────────────────────────────────
 //
@@ -49,6 +50,18 @@ function guard(req, res, next) {
 router.get('/', (req, res) => {
   const rows = db.prepare('SELECT * FROM announcements ORDER BY active DESC, created_at DESC').all();
   res.json({ success: true, items: rows });
+});
+
+// One dated event as a calendar file. On a phone, opening it offers to add
+// the event to the phone's own calendar app.
+router.get('/:id/calendar.ics', (req, res) => {
+  const row = db.prepare('SELECT * FROM announcements WHERE id=?').get(req.params.id);
+  const ics = row && row.active ? buildEventIcs(row) : null;
+  if (!ics) return res.status(404).json({ success: false, error: 'That event is not on the calendar' });
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${icsFileName(row)}"`);
+  res.set('Cache-Control', 'private, no-cache');
+  res.send(ics);
 });
 
 router.post('/', guard, (req, res) => {
