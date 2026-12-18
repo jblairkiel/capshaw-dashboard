@@ -487,7 +487,7 @@ describe('POST /api/members/update', () => {
     // because the tracker put those there rather than a person. The one
     // somebody wrote a note on stays, however it is named.
     expect(db.prepare('SELECT name FROM visitors ORDER BY name').all().map(v => v.name))
-      .toEqual(['Wren Ashby', 'Visitor Notes']);
+      .toEqual(['Visitor Notes', 'Wren Ashby']);
   });
 
   test('a guest the old parser named after their comment is cleared by the re-scrape', async () => {

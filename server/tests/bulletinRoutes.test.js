@@ -147,7 +147,7 @@ describe('composing the two halves', () => {
       { text: ' – Oaxaca, Mexico', bold: false },
       { text: '; ', bold: false },
       { text: 'Wade Ellery', bold: true },
-      { text: ' – High Springs, Florida', bold: false },
+      { text: ' – Ocala, Florida', bold: false },
     ]);
   });
 
