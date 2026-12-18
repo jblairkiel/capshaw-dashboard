@@ -3,6 +3,7 @@ import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref } from '../lib/phone';
+import { contactInputProps } from '../lib/worship';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import FindByWork from './FindByWork';
@@ -161,7 +162,7 @@ function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
               <label key={f.key} className="block">
                 <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">{f.label}</span>
                 <input
-                  type="text"
+                  {...contactInputProps(f.key)}
                   className="mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold"
                   value={form[f.key]}
                   placeholder={f.placeholder}
