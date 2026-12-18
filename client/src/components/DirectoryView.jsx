@@ -476,14 +476,14 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
       )}
 
       {/* Families, Find by work, the Member Map, or Data validation */}
-      <div className="flex gap-1 border-b border-gray-200" role="tablist">
+      <div className="flex gap-1 overflow-x-auto border-b border-gray-200 [scrollbar-width:none]" role="tablist">
         {[['families', 'Families'], ['work', 'Find by work'], ['map', 'Member Map'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
           <button
             key={id}
             role="tab"
             aria-selected={view === id}
             onClick={() => setView(id)}
-            className={`px-3 py-2 text-sm -mb-px border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
+            className={`shrink-0 whitespace-nowrap px-3 py-2 text-sm border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
           >
             {label}
           </button>

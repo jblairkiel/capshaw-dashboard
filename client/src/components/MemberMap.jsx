@@ -17,6 +17,16 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 //
 // The church's buildings have pins of their own, which the search never hides,
 // and a key above the map that opens each one.
+//
+// On a computer the page takes the window's width (`data-wide-page` lets the
+// page around it widen) and the map fills the window's height. On a phone the
+// map sits above the cards, the buttons are big enough to tap, and showing a
+// card on the map scrolls up to it.
+
+// The same breakpoint as Tailwind's lg, where the map and the cards sit side
+// by side.
+const SIDE_BY_SIDE = '(min-width: 1024px)';
+const sideBySide = () => typeof window.matchMedia === 'function' && window.matchMedia(SIDE_BY_SIDE).matches;
 
 const API = '/api/member-map';
 // Each call looks up 25 addresses, so this covers a directory of a few
@@ -54,19 +64,19 @@ function HouseholdCard({ household, placed, selected, onShow, cardRef }) {
       <p className="text-sm font-medium text-church-navy">{household.familyName} Family</p>
       <p className="text-xs text-gray-500">{household.members.join(', ')}</p>
       <p className="text-xs text-gray-500">{household.address}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:text-xs">
         {onShow && placed && (
           <button
             type="button"
             onClick={() => onShow(household.key)}
-            className="font-medium text-church-navy hover:underline"
+            className="py-1 font-medium text-church-navy hover:underline sm:py-0"
             aria-label={`Show the ${household.familyName} family on the map`}
           >
             Show on map
           </button>
         )}
         {!placed && <span className="text-gray-400">Not on the map yet</span>}
-        <a href={directionsUrl(household.address)} target="_blank" rel="noopener noreferrer" className="text-church-navy hover:underline">
+        <a href={directionsUrl(household.address)} target="_blank" rel="noopener noreferrer" className="py-1 text-church-navy hover:underline sm:py-0">
           Directions
         </a>
       </div>
@@ -104,13 +114,13 @@ const BUILDING_COLOURS = { current: '#1e3a5f', other: '#b7791f' };
 function ChurchBuildings({ places, onShow }) {
   if (!places.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600" aria-label="Church buildings" role="group">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600 sm:text-xs" aria-label="Church buildings" role="group">
       {places.map(building => (
         <button
           key={building.key}
           type="button"
           onClick={() => onShow(building.key)}
-          className="inline-flex items-center gap-1.5 hover:underline"
+          className="inline-flex items-center gap-1.5 py-1 hover:underline sm:py-0"
           aria-label={`Show the ${building.name} on the map`}
         >
           <span
@@ -238,6 +248,8 @@ export default function MemberMap() {
   function showOnMap(key) {
     setSelected(key);
     tellMap({ type: 'member-map:focus', key });
+    // Stacked on a phone, the map is above the cards: bring it into view.
+    if (!sideBySide()) frameRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }
 
   function chooseLayout(next) {
@@ -261,7 +273,7 @@ export default function MemberMap() {
   const withGrid = layout !== 'map';
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-wide-page="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-400">
           {configured
@@ -297,7 +309,7 @@ export default function MemberMap() {
                   type="button"
                   aria-pressed={layout === id}
                   onClick={() => chooseLayout(id)}
-                  className={`px-3 py-1 text-xs rounded-md ${layout === id ? 'bg-church-navy text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+                  className={`px-3 py-1.5 text-sm sm:py-1 sm:text-xs rounded-md ${layout === id ? 'bg-church-navy text-white' : 'text-gray-600 hover:bg-gray-50'}`}
                 >
                   {label}
                 </button>
@@ -310,7 +322,7 @@ export default function MemberMap() {
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Search by name or street"
                 aria-label="Search the Member Map"
-                className="flex-1 min-w-[12rem] border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
+                className="w-full sm:w-auto sm:flex-1 sm:min-w-[12rem] border border-gray-300 rounded-lg px-3 py-2 text-base sm:py-1.5 sm:text-sm"
               />
             )}
           </div>
@@ -325,8 +337,8 @@ export default function MemberMap() {
               <ul
                 aria-label="Households"
                 className={withMap
-                  ? 'lg:col-span-2 space-y-2 lg:h-[70vh] lg:overflow-y-auto lg:pr-1'
-                  : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-3'}
+                  ? 'lg:col-span-2 space-y-2 lg:h-[calc(100dvh-15rem)] lg:min-h-[560px] lg:overflow-y-auto lg:pr-1'
+                  : 'grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'}
               >
                 {shown.map(h => (
                   <HouseholdCard
@@ -346,7 +358,7 @@ export default function MemberMap() {
                 key={frameVersion}
                 title="Member Map"
                 src={`${API}/frame?v=${frameVersion}`}
-                className={`w-full rounded-lg border border-gray-200 bg-gray-50 ${withGrid ? 'h-[50vh] lg:h-[70vh] lg:col-span-3' : 'h-[70vh]'} min-h-[360px]`}
+                className={`block w-full scroll-mt-4 rounded-lg border border-gray-200 bg-gray-50 h-[60dvh] min-h-[320px] lg:h-[calc(100dvh-15rem)] lg:min-h-[560px] ${withGrid ? 'lg:col-span-3' : ''}`}
               />
             )}
           </div>

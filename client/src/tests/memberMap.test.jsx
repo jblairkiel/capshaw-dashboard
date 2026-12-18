@@ -299,6 +299,28 @@ describe('MemberMap — map and grid', () => {
     expect(screen.queryByRole('group', { name: 'Church buildings' })).not.toBeInTheDocument();
   });
 
+  test('on a phone, showing a card on the map scrolls up to the map; side by side it does not', async () => {
+    const { frame } = await openMap();
+    frame.scrollIntoView = vi.fn();
+    const show = () => fireEvent.click(screen.getByRole('button', { name: 'Show the Lee family on the map' }));
+    vi.stubGlobal('matchMedia', undefined);
+    show();                                                   // no matchMedia: treated as a phone
+    expect(frame.scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', behavior: 'smooth' });
+    const matchMedia = vi.fn(() => ({ matches: true }));
+    vi.stubGlobal('matchMedia', matchMedia);
+    show();
+    expect(matchMedia).toHaveBeenCalledWith('(min-width: 1024px)');
+    expect(frame.scrollIntoView).toHaveBeenCalledTimes(1);
+    matchMedia.mockReturnValue({ matches: false });
+    show();
+    expect(frame.scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  test('the page marks itself wide, so the directory around it can widen', async () => {
+    await openMap();
+    expect(document.querySelector('[data-wide-page]')).toContainElement(screen.getByTitle('Member Map'));
+  });
+
   test('clicking a pin picks its card and brings it into view', async () => {
     const { frame } = await openMap();
     const scroll = vi.fn();
