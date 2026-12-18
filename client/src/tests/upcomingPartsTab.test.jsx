@@ -1,7 +1,7 @@
 // Upcoming Service → Service Parts (the worship organizer's), rendered on its
 // own: changing and retiring parts, the usual order for each service, and
 // each service's start time — and what is shown when the server says no.
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import PartsTab from '../components/upcoming/PartsTab';
 
@@ -34,6 +34,14 @@ function mockApi({ parts = PARTS, outlines = OUTLINES, write, load } = {}) {
 }
 const writes = calls => calls.filter(c => c.method !== 'GET');
 const order = () => screen.getByRole('region', { name: 'Usual order' });
+
+// The order list is filled in by an effect after the section first renders.
+// Editing before that effect has run gets overwritten by it, which leaves
+// "Save order" disabled. Settling effects here closes that gap.
+async function orderReady() {
+  await screen.findByRole('region', { name: 'Usual order' });
+  await act(async () => {});
+}
 const partRow = name => screen.getByDisplayValue(name).closest('form');
 
 beforeEach(() => { vi.spyOn(window, 'confirm').mockReturnValue(true); });
@@ -115,7 +123,7 @@ describe('the usual order', () => {
   test('names a retired part struck through, and one that is gone as removed', async () => {
     mockApi();
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     expect(within(order()).getByText('Old reading')).toHaveClass('line-through');
     expect(within(order()).getByText('A removed part')).toBeInTheDocument();
     // A retired part is not offered to add.
@@ -126,7 +134,7 @@ describe('the usual order', () => {
   test('moving parts up and down, and Save waits for a change', async () => {
     const calls = mockApi();
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     expect(within(order()).getByRole('button', { name: 'Save order' })).toBeDisabled();
     expect(within(order()).getByRole('button', { name: 'Move Song 1 up' })).toBeDisabled();
     fireEvent.click(within(order()).getByRole('button', { name: 'Move Song 1 down' }));
@@ -141,7 +149,7 @@ describe('the usual order', () => {
   test('an order with nothing in it cannot be saved', async () => {
     mockApi();
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     fireEvent.change(within(order()).getByLabelText("Which service's order"), { target: { value: '5' } });
     fireEvent.click(within(order()).getByRole('button', { name: 'Remove Opening prayer 1' }));
     expect(within(order()).getByRole('button', { name: 'Save order' })).toBeDisabled();
@@ -150,7 +158,7 @@ describe('the usual order', () => {
   test('a service on the default order says so, and has no "use the default" button', async () => {
     mockApi();
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     fireEvent.change(within(order()).getByLabelText("Which service's order"), { target: { value: '2' } });
     expect(order()).toHaveTextContent('Sunday AM uses the default order. Change it below to give it its own.');
     expect(within(order()).queryByRole('button', { name: /Use the default order instead/ })).not.toBeInTheDocument();
@@ -161,16 +169,18 @@ describe('the usual order', () => {
   test('an order the server refuses says why', async () => {
     mockApi({ write: () => ({ success: false, error: 'Unknown part' }) });
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     fireEvent.click(within(order()).getByRole('button', { name: 'Remove Song 1' }));
-    fireEvent.click(within(order()).getByRole('button', { name: 'Save order' }));
-    expect(await within(order()).findByText('Unknown part')).toBeInTheDocument();
+    const save = within(order()).getByRole('button', { name: 'Save order' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(await within(order()).findByText('Unknown part', {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   test('using the default everywhere asks first and names every service that loses its own', async () => {
     const calls = mockApi({ write: () => ({ success: false, error: 'Could not reset' }) });
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     window.confirm.mockReturnValueOnce(false);
     fireEvent.click(within(order()).getByRole('button', { name: 'Use this order for every service' }));
     expect(window.confirm).toHaveBeenCalledWith('Use the default order for every service? Wednesday, Sunday PM will lose their own order.');
@@ -182,7 +192,7 @@ describe('the usual order', () => {
   test('with no service on its own order, the default says every service starts from it', async () => {
     mockApi({ outlines: { default: [1], services: [{ id: 2, name: 'Sunday AM', startTime: '', partIds: [1], own: false }] } });
     render(<PartsTab onChanged={vi.fn()} />);
-    await screen.findByRole('region', { name: 'Usual order' });
+    await orderReady();
     expect(order()).toHaveTextContent('Every service starts from this order.');
     expect(within(order()).queryByRole('button', { name: 'Use this order for every service' })).not.toBeInTheDocument();
   });
