@@ -10,6 +10,8 @@
 // on a timer so the table does not keep every session ever started.
 const session = require('express-session');
 
+// Only for a session that somehow has no cookie expiry; express-session
+// always gives one (middleware/sessionLifetime.js sets how far off it is).
 const DEFAULT_TTL_MS   = 7 * 24 * 60 * 60 * 1000;
 const PRUNE_EVERY_MS   = 60 * 60 * 1000;
 
@@ -39,7 +41,7 @@ class SqliteSessionStore extends session.Store {
   }
 
   // The moment a session stops being good: its cookie's own expiry when it has
-  // one, otherwise a week from now (the same as the cookie's maxAge in app.js).
+  // one, otherwise a week from now.
   static expiresAt(sess) {
     const expires = sess?.cookie?.expires;
     if (expires) return new Date(expires).getTime();
@@ -65,7 +67,9 @@ class SqliteSessionStore extends session.Store {
   }
 
   // express-session calls this on a request that changed nothing (resave is
-  // off), so a member who keeps using the portal keeps their session alive.
+  // off). With rolling sessions the cookie's expiry has just moved forward, so
+  // the row's moves with it and a member who keeps using the portal stays
+  // signed in.
   touch(sid, sess, cb = () => {}) {
     try {
       this.stmts.touch.run(SqliteSessionStore.expiresAt(sess), sid);

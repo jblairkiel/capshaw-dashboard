@@ -79,7 +79,20 @@ of the portal, not even the `/display` announcement board.
   and `/api/health` stay open; everything else answers `401` without a session.
 
 A lobby screen showing `/display` therefore needs to be signed in once as a
-member — the session cookie lasts seven days.
+member, and stays signed in as long as it keeps loading pages (see below).
+
+**How long a sign-in lasts** (`server/middleware/sessionLifetime.js`). Each
+visit renews it: the cookie is sent again with every response (express-session's
+`rolling`), and the database row moves forward with it.
+
+- A member is signed out after **30 days without a visit**.
+- An admin is signed out after **7 days without a visit**, since an admin
+  account sees every record and can view the portal as any member.
+- Everybody signs in again **90 days after they last signed in**, however
+  active, so a copied cookie cannot be kept alive forever. The cookie never
+  reaches past that point.
+
+The limits are constants at the top of that file.
 
 Sessions are kept in the database (the `sessions` table, through
 `server/lib/sessionStore.js`), not in the server's memory, so a restart or a
