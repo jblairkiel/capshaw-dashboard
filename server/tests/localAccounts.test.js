@@ -476,6 +476,6 @@ describe('account mail skips the test-mode redirect', () => {
       expect(r.body).not.toMatch(/TEST MODE/);
     }
     const toAdmins = rows.find(r => r.context.endsWith('awaiting-approval'));
-    expect(toAdmins).toMatchObject({ to_email: 'jblairkiel@gmail.com', intended_for: 'ada@example.com' });
+    expect(toAdmins).toMatchObject({ to_email: 'mail-redirect@example.invalid', intended_for: 'ada@example.com' });
   });
 });

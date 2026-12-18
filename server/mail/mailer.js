@@ -34,9 +34,13 @@ function config() {
     port:       Number(process.env.SMTP_PORT || 587),
     user:       process.env.SMTP_USER || '',
     pass:       process.env.SMTP_PASS || '',
-    from:       process.env.MAIL_FROM || 'Capshaw Dashboard <jblairkiel@gmail.com>',
-    // Default on, not off: real delivery has to be opted into.
-    redirectTo: process.env.MAIL_REDIRECT_TO ?? 'jblairkiel@gmail.com',
+    from:       process.env.MAIL_FROM || 'Capshaw Dashboard <noreply@example.invalid>',
+    // Default on, not off: real delivery has to be opted into. The default
+    // address is one no mail server will deliver to, so a server that has not
+    // set MAIL_REDIRECT_TO sends nobody anything. Set it in the server's .env
+    // to the inbox that should collect test mail; it stays out of the code
+    // because this repository is public.
+    redirectTo: process.env.MAIL_REDIRECT_TO ?? 'mail-redirect@example.invalid',
   };
 }
 

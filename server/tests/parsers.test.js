@@ -410,7 +410,7 @@ describe('parseVisitors — the name above the table', () => {
     const guests = parseVisitors(`
       <h2>Visitor Tracker</h2>
       <p class="visitor-name">Pat Lane</p>
-        <h4>Comments</h4><p>Just moved from Foley, AL</p>
+        <h4>Comments</h4><p>Just moved from Dothan, AL</p>
         <h4>Visit History</h4>${VISITS}
       <p class="visitor-name">Sam Ford</p>
         <h4>Comments</h4><p>Invited by the Carters</p>
@@ -418,7 +418,7 @@ describe('parseVisitors — the name above the table', () => {
     `);
 
     expect(guests.map(g => g.name)).toEqual(['Pat Lane', 'Sam Ford']);
-    expect(guests[0].comments).toBe('Just moved from Foley, AL');
+    expect(guests[0].comments).toBe('Just moved from Dothan, AL');
     expect(guests[0].visits).toHaveLength(2);
     expect(guests[1].comments).toBe('Invited by the Carters');
   });
@@ -428,23 +428,23 @@ describe('parseVisitors — the name above the table', () => {
     // on <h*> would put us back to naming the guest after their comment.
     const guests = parseVisitors(`
       <div class="card-title">Pat Lane</div>
-      <div class="section">Comments</div><div>Just moved from Foley, AL</div>
+      <div class="section">Comments</div><div>Just moved from Dothan, AL</div>
       <div class="section">Visit History</div>${VISITS}
     `);
 
     expect(guests.map(g => g.name)).toEqual(['Pat Lane']);
-    expect(guests[0].comments).toBe('Just moved from Foley, AL');
+    expect(guests[0].comments).toBe('Just moved from Dothan, AL');
   });
 
   test('every line of a multi-paragraph comment is kept, and none of them is a name', () => {
     const guests = parseVisitors(`
       <p>Pat Lane</p>
-      <h4>Comments</h4><p>Just moved from Foley, AL</p><p>Looking for a home congregation</p>
+      <h4>Comments</h4><p>Just moved from Dothan, AL</p><p>Looking for a home congregation</p>
       <h4>Visit History</h4>${VISITS}
     `);
 
     expect(guests).toHaveLength(1);
-    expect(guests[0].comments).toBe('Just moved from Foley, AL\nLooking for a home congregation');
+    expect(guests[0].comments).toBe('Just moved from Dothan, AL\nLooking for a home congregation');
   });
 
   // ─── The live tracker's own card, rebuilt from the debug report ────────────
@@ -499,20 +499,20 @@ describe('parseVisitors — the name above the table', () => {
 
     test('the address, phone and comment on the card are read too', () => {
       const [guest] = parseVisitors(trackerPage([{
-        name:    'Ray Ann Boyd',
-        phone:   '(662) 312-9064',
-        address: ['6617 Camilla Drive', 'Madison', 'AL 35757'],
-        comment: 'Just moved from Foley, AL',
+        name:    'Wren Ashby',
+        phone:   '(256) 555-0162',
+        address: ['41 Larkspur Lane', 'Madison', 'AL 35757'],
+        comment: 'Just moved from Dothan, AL',
       }]));
 
       expect(guest).toMatchObject({
-        name:    'Ray Ann Boyd',
-        phone:   '(662) 312-9064',
-        address: '6617 Camilla Drive',
+        name:    'Wren Ashby',
+        phone:   '(256) 555-0162',
+        address: '41 Larkspur Lane',
         city:    'Madison',
         state:   'AL',
         zip:     '35757',
-        comments: 'Just moved from Foley, AL',
+        comments: 'Just moved from Dothan, AL',
       });
     });
 
@@ -520,13 +520,13 @@ describe('parseVisitors — the name above the table', () => {
       const guests = parseVisitors(trackerPage([
         { name: 'Dana Whitfield', address: ['12 Oak St', 'Athens', 'AL 35611'] },
         { name: 'Sam Ford' },
-        { name: 'Marcus Reed', phone: '(256) 777-4009' },
+        { name: 'Marlow Penhale', phone: '(256) 555-0177' },
       ]));
 
       expect(guests.map(g => [g.name, g.city || '', g.phone || ''])).toEqual([
         ['Dana Whitfield', 'Athens', ''],
         ['Sam Ford',       '',       ''],
-        ['Marcus Reed',    '',       '(256) 777-4009'],
+        ['Marlow Penhale',    '',       '(256) 555-0177'],
       ]);
     });
 
@@ -567,11 +567,11 @@ describe('parseVisitors — the name above the table', () => {
         <a href="/visitor-notes">Visitor Notes</a>
         <a href="/our-church-family">Our Church Family</a>
       </div>
-      <span class="vt-name">Ray Ann Boyd</span><span class="vt-meta">Last on 09/13/26</span>
+      <span class="vt-name">Wren Ashby</span><span class="vt-meta">Last on 09/13/26</span>
       <h4 class="vt-sub">Visit History</h4>${VISITS}
     `);
 
-    expect(guests.map(g => g.name)).toEqual(['Ray Ann Boyd']);
+    expect(guests.map(g => g.name)).toEqual(['Wren Ashby']);
   });
 
   test("a link is a weaker candidate than the name written in the card", () => {
@@ -580,11 +580,11 @@ describe('parseVisitors — the name above the table', () => {
     // is written in their card rather than as a link off to another page.
     const guests = parseVisitors(`
       <div class="site-menu"><a href="/giving">Support Capshaw</a><a href="/staff">Ministry Team</a></div>
-      <span class="vt-name">Ray Ann Boyd</span>
+      <span class="vt-name">Wren Ashby</span>
       <h4 class="vt-sub">Visit History</h4>${VISITS}
     `);
 
-    expect(guests.map(g => g.name)).toEqual(['Ray Ann Boyd']);
+    expect(guests.map(g => g.name)).toEqual(['Wren Ashby']);
   });
 
   test("a guest whose name is the only candidate still reads, link or not", () => {

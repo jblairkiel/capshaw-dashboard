@@ -42,7 +42,7 @@ afterAll(() => { process.env = ORIGINAL_ENV; });
 describe('the test-account redirect', () => {
   test('is on by default, so real delivery has to be opted into', () => {
     expect(mailer.isRedirecting()).toBe(true);
-    expect(mailer.config().redirectTo).toBe('jblairkiel@gmail.com');
+    expect(mailer.config().redirectTo).toBe('mail-redirect@example.invalid');
   });
 
   test('sends every message to the test account, whoever it was addressed to', () => {
@@ -54,7 +54,7 @@ describe('the test-account redirect', () => {
 
     const rows = outbox();
     expect(rows).toHaveLength(2);
-    expect(rows.every(r => r.to_email === 'jblairkiel@gmail.com')).toBe(true);
+    expect(rows.every(r => r.to_email === 'mail-redirect@example.invalid')).toBe(true);
     expect(rows.map(r => r.intended_for).sort()).toEqual(['jo@example.com', 'ray@example.com']);
   });
 

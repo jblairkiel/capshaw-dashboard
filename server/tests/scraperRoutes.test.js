@@ -355,10 +355,10 @@ describe('POST /api/members/update', () => {
   test("a guest's address and phone come across from the tracker", async () => {
     const tracker = `
       <div class="vt-card">
-        <button class="vt-head"><span class="vt-name">Ray Ann Boyd</span><span class="vt-meta">Last on 09/13/26</span></button>
+        <button class="vt-head"><span class="vt-name">Wren Ashby</span><span class="vt-meta">Last on 09/13/26</span></button>
         <div class="vt-body">
-          <div class="dir-row"><span class="dir-v"><a href="https://maps.google.com/?q=6617%20Camilla%20Drive%2CMadison%2CAL%2035757">6617 Camilla Drive</a></span></div>
-          <div class="dir-row"><span class="dir-v">(256) 777-4009</span></div>
+          <div class="dir-row"><span class="dir-v"><a href="https://maps.google.com/?q=41%20Larkspur%20Lane%2CMadison%2CAL%2035757">41 Larkspur Lane</a></span></div>
+          <div class="dir-row"><span class="dir-v">(256) 555-0177</span></div>
           <h4 class="vt-sub">Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}
         </div>
       </div>`;
@@ -367,8 +367,8 @@ describe('POST /api/members/update', () => {
     await request(buildApp(ADMIN)).post('/api/members/update');
 
     expect(db.prepare('SELECT name, phone, address, city, state, zip FROM visitors').get()).toEqual({
-      name: 'Ray Ann Boyd', phone: '(256) 777-4009',
-      address: '6617 Camilla Drive', city: 'Madison', state: 'AL', zip: '35757',
+      name: 'Wren Ashby', phone: '(256) 555-0177',
+      address: '41 Larkspur Lane', city: 'Madison', state: 'AL', zip: '35757',
     });
   });
 
@@ -377,21 +377,21 @@ describe('POST /api/members/update', () => {
     // one entered by hand stays, while the phone the card does carry wins.
     const tracker = `
       <div class="vt-card">
-        <button class="vt-head"><span class="vt-name">Ray Ann Boyd</span><span class="vt-meta">Last on 09/13/26</span></button>
+        <button class="vt-head"><span class="vt-name">Wren Ashby</span><span class="vt-meta">Last on 09/13/26</span></button>
         <div class="vt-body">
-          <div class="dir-row"><span class="dir-v">(256) 777-4009</span></div>
+          <div class="dir-row"><span class="dir-v">(256) 555-0177</span></div>
           <h4 class="vt-sub">Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}
         </div>
       </div>`;
 
     db.prepare('INSERT INTO visitors (name, email, phone, notes) VALUES (?, ?, ?, ?)')
-      .run('Ray Ann Boyd', 'ray@example.com', '(000) 000-0000', 'Sat with the Carters');
+      .run('Wren Ashby', 'ray@example.com', '(000) 000-0000', 'Sat with the Carters');
 
     serveSite({ '/members/visitor-tracker': page(tracker) });
     await request(buildApp(ADMIN)).post('/api/members/update');
 
     expect(db.prepare('SELECT email, phone, notes FROM visitors').get()).toEqual({
-      email: 'ray@example.com', phone: '(256) 777-4009', notes: 'Sat with the Carters',
+      email: 'ray@example.com', phone: '(256) 555-0177', notes: 'Sat with the Carters',
     });
   });
 
@@ -418,14 +418,14 @@ describe('POST /api/members/update', () => {
         `${filter('all')}${guest('Dana Whitfield')}<a href="?range=all&page=2">2</a>`),
       '/members/visitor-tracker?range=all&page=2': page(
         `${filter('all')}${guest('Sam Ford')}<a href="?range=all&page=3">3</a>`),
-      '/members/visitor-tracker?range=all&page=3': page(`${filter('all')}${guest('Marcus Reed')}`),
+      '/members/visitor-tracker?range=all&page=3': page(`${filter('all')}${guest('Marlow Penhale')}`),
     });
 
     const res = await request(buildApp(ADMIN)).post('/api/members/update');
     expect(res.status).toBe(200);
 
     expect(db.prepare('SELECT name FROM visitors ORDER BY name').all().map(v => v.name))
-      .toEqual(['Dana Whitfield', 'Marcus Reed', 'Sam Ford']);
+      .toEqual(['Dana Whitfield', 'Marlow Penhale', 'Sam Ford']);
     // The unwidened page's guest was never the whole story, and is not kept.
     expect(res.body.warnings.filter(w => w.startsWith('visitors:'))).toEqual([]);
   });
@@ -467,7 +467,7 @@ describe('POST /api/members/update', () => {
 
   test("a guest named after the site's own menu is cleared", async () => {
     const tracker = `
-      <span class="vt-name">Ray Ann Boyd</span>
+      <span class="vt-name">Wren Ashby</span>
       <h4 class="vt-sub">Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}`;
 
     // A phone number no longer means somebody typed one in: the tracker's own
@@ -476,7 +476,7 @@ describe('POST /api/members/update', () => {
     db.prepare('INSERT INTO visitors (name) VALUES (?)').run('About Us');
     db.prepare('INSERT INTO visitors (name) VALUES (?)').run('Protected Email');
     db.prepare('INSERT INTO visitors (name, phone, address) VALUES (?, ?, ?)')
-      .run('Our Elders', '256-555-0134', '6617 Camilla Drive');
+      .run('Our Elders', '256-555-0134', '41 Larkspur Lane');
     db.prepare('INSERT INTO visitors (name, notes) VALUES (?, ?)')
       .run('Visitor Notes', 'Kept because somebody wrote this');
 
@@ -487,20 +487,20 @@ describe('POST /api/members/update', () => {
     // because the tracker put those there rather than a person. The one
     // somebody wrote a note on stays, however it is named.
     expect(db.prepare('SELECT name FROM visitors ORDER BY name').all().map(v => v.name))
-      .toEqual(['Ray Ann Boyd', 'Visitor Notes']);
+      .toEqual(['Wren Ashby', 'Visitor Notes']);
   });
 
   test('a guest the old parser named after their comment is cleared by the re-scrape', async () => {
     // Before the parser could tell a name from a comment, this page produced a
-    // guest called "Just moved from Foley, AL". Guests are matched by name, so
+    // guest called "Just moved from Dothan, AL". Guests are matched by name, so
     // that row survives the scrape that reads the page correctly unless it is
     // taken out — leaving the same person listed twice, once under a sentence.
     const tracker = `
       <p class="visitor-name">Pat Lane</p>
-      <h4>Comments</h4><p>Just moved from Foley, AL</p>
+      <h4>Comments</h4><p>Just moved from Dothan, AL</p>
       <h4>Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}`;
 
-    const misread = db.prepare('INSERT INTO visitors (name) VALUES (?)').run('Just moved from Foley, AL').lastInsertRowid;
+    const misread = db.prepare('INSERT INTO visitors (name) VALUES (?)').run('Just moved from Dothan, AL').lastInsertRowid;
     db.prepare('INSERT INTO visitor_visits (visitor_id, date, service) VALUES (?,?,?)').run(misread, '09/13/26', 'Sun AM');
 
     serveSite({ '/members/visitor-tracker': page(tracker) });
@@ -508,7 +508,7 @@ describe('POST /api/members/update', () => {
     expect(res.status).toBe(200);
 
     expect(db.prepare('SELECT name, comments FROM visitors').all()).toEqual([
-      { name: 'Pat Lane', comments: 'Just moved from Foley, AL' },
+      { name: 'Pat Lane', comments: 'Just moved from Dothan, AL' },
     ]);
     // The row went, and its visits went with it rather than being orphaned.
     expect(db.prepare('SELECT COUNT(*) AS n FROM visitor_visits WHERE visitor_id = ?').get(misread).n).toBe(0);
@@ -520,7 +520,7 @@ describe('POST /api/members/update', () => {
     // carries a digit, so a row whose does is a scrape artifact.
     const tracker = `
       <div class="vt-card">
-        <button class="vt-head"><span class="vt-name">Ray Ann Boyd</span><span class="vt-meta">Last on 09/13/26</span></button>
+        <button class="vt-head"><span class="vt-name">Wren Ashby</span><span class="vt-meta">Last on 09/13/26</span></button>
         <div class="vt-body"><h4 class="vt-sub">Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}</div>
       </div>`;
 
@@ -532,7 +532,7 @@ describe('POST /api/members/update', () => {
 
     // The untouched one goes; the one somebody wrote a note on stays.
     expect(db.prepare('SELECT name FROM visitors ORDER BY name').all().map(v => v.name))
-      .toEqual(['Last on 08/30/26', 'Ray Ann Boyd']);
+      .toEqual(['Last on 08/30/26', 'Wren Ashby']);
   });
 
   test('a scrape that read no guests tidies nothing', async () => {
@@ -550,17 +550,17 @@ describe('POST /api/members/update', () => {
     // in the list is recoverable by hand; a deleted note is not.
     const tracker = `
       <p class="visitor-name">Pat Lane</p>
-      <h4>Comments</h4><p>Just moved from Foley, AL</p>
+      <h4>Comments</h4><p>Just moved from Dothan, AL</p>
       <h4>Visit History</h4>${table([['Date', 'Service'], ['09/13/26', 'Sun AM']])}`;
 
     db.prepare('INSERT INTO visitors (name, notes) VALUES (?, ?)')
-      .run('Just moved from Foley, AL', 'Rang them on Tuesday');
+      .run('Just moved from Dothan, AL', 'Rang them on Tuesday');
 
     serveSite({ '/members/visitor-tracker': page(tracker) });
     await request(buildApp(ADMIN)).post('/api/members/update');
 
     expect(db.prepare('SELECT name FROM visitors ORDER BY name').all().map(v => v.name))
-      .toEqual(['Just moved from Foley, AL', 'Pat Lane']);
+      .toEqual(['Just moved from Dothan, AL', 'Pat Lane']);
   });
 
   test('a section that fails keeps the rows the last good scrape left', async () => {

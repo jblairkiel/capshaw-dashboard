@@ -14,17 +14,17 @@ function bulletinFor(overrides = {}) {
     quoteRef: 'Gal. 6:9',
     reminders: ['Potluck May 10 at 6:00 PM'],
     prayer: {
-      updates: ['Elise Mowrer home from hospital'],
-      ongoing: ['Dean Coffield', 'Ruby Rundt'],
+      updates: ['Elodie Morrow home from hospital'],
+      ongoing: ['Dorian Coldwell', 'Rosamund Rendle'],
       shutIns: [], pregnancies: [],
       // The exports set this one as a paragraph, so it arrives as bold/plain runs.
-      evangelists: [{ text: 'Samuel Lopez', bold: true }, { text: ' – Ocosingo, Mexico', bold: false }],
-      evangelistLines: ['Samuel Lopez – Ocosingo, Mexico'],
+      evangelists: [{ text: 'Silas Moreno', bold: true }, { text: ' – Oaxaca, Mexico', bold: false }],
+      evangelistLines: ['Silas Moreno – Oaxaca, Mexico'],
     },
     lastWeek: { sunday: 250, wednesday: 190, offering: '$7,125', building: '$87,450 (35%)' },
     anniversaries: ['John & Sarah Miller – 15 yrs'],
     birthdays: ['John Smith – May 3'],
-    groups: [{ key: 'group-1', name: 'Group 1', email: 'group1@capshawchurch.org', leader: 'Hunter Reece', note: '' }],
+    groups: [{ key: 'group-1', name: 'Group 1', email: 'group1@capshawchurch.org', leader: 'Hollis Rook', note: '' }],
     serviceTimes: 'Sunday AM Classes – 9:00',
     dutyRoster: {
       sunday: {
@@ -37,13 +37,13 @@ function bulletinFor(overrides = {}) {
       wednesday: { dates: ['2026-05-06', '2026-05-13'], jobs: [{ job: 'Speaker', names: ['', ''] }] },
     },
     leadership: {
-      elders:  [{ text: 'Barry Britnell', bold: true }, { text: ' (256) 541-3405', bold: false }],
-      evangelist: { name: 'Buc Chumbley', phone: '(256) 777-1065' },
+      elders:  [{ text: 'Bertram Brightwell', bold: true }, { text: ' (256) 555-0141', bold: false }],
+      evangelist: { name: 'Bram Chillingworth', phone: '(256) 555-0165' },
       deacons: [{ text: 'Blair Kiel', bold: true }, { text: ' (Grounds)', bold: false }],
     },
     contacts: {
       groups: [{ key: 'elders', label: 'Elder correspondence', email: 'elders@capshawchurch.org' }],
-      admins: [{ name: 'Blair Kiel', email: 'jblairkiel@gmail.com' }],
+      admins: [{ name: 'Sample Admin', email: 'admin@example.com' }],
     },
     footer: { address: [], phone: '', website: '', social: [] },
     ...overrides,
@@ -73,9 +73,9 @@ describe('the weekly newsletter screen', () => {
     expect(await screen.findByText('May 3, 2026')).toBeInTheDocument();
 
     // The typed half arrives in editable boxes, one entry per line.
-    expect(screen.getByDisplayValue(exactly('Dean Coffield\nRuby Rundt'))).toBeInTheDocument();
+    expect(screen.getByDisplayValue(exactly('Dorian Coldwell\nRosamund Rendle'))).toBeInTheDocument();
     expect(screen.getByDisplayValue('$7,125')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Hunter Reece')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Hollis Rook')).toBeInTheDocument();
 
     // The queried half is shown, not offered for editing, and says where it
     // comes from so nobody retypes it here.
@@ -104,13 +104,13 @@ describe('the weekly newsletter screen', () => {
     const fetchMock = mockApi();
     render(<WeeklyBulletinView canWrite />);
     await screen.findByText('May 3, 2026');
-    expect(screen.getByDisplayValue('Samuel Lopez – Ocosingo, Mexico')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Silas Moreno – Oaxaca, Mexico')).toBeInTheDocument();
     expect(screen.queryByDisplayValue(/object Object/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       const put = fetchMock.mock.calls.find(([, opts]) => opts?.method === 'PUT');
-      expect(JSON.parse(put[1].body).evangelists).toBe('Samuel Lopez – Ocosingo, Mexico');
+      expect(JSON.parse(put[1].body).evangelists).toBe('Silas Moreno – Oaxaca, Mexico');
     });
   });
 
@@ -119,8 +119,8 @@ describe('the weekly newsletter screen', () => {
     render(<WeeklyBulletinView canWrite />);
     await screen.findByText('May 3, 2026');
 
-    fireEvent.change(screen.getByDisplayValue(exactly('Dean Coffield\nRuby Rundt')), {
-      target: { value: 'Dean Coffield' },
+    fireEvent.change(screen.getByDisplayValue(exactly('Dorian Coldwell\nRosamund Rendle')), {
+      target: { value: 'Dorian Coldwell' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -128,9 +128,9 @@ describe('the weekly newsletter screen', () => {
       const put = fetchMock.mock.calls.find(([, opts]) => opts?.method === 'PUT');
       expect(put).toBeTruthy();
       const body = JSON.parse(put[1].body);
-      expect(body.ongoing).toBe('Dean Coffield');
+      expect(body.ongoing).toBe('Dorian Coldwell');
       expect(body.offering).toBe('$7,125');
-      expect(body.group_notes['group-1'].leader).toBe('Hunter Reece');
+      expect(body.group_notes['group-1'].leader).toBe('Hollis Rook');
       // The queried sections are not the screen's to send back.
       expect(body.reminders).toBeUndefined();
       expect(body.elders).toBeUndefined();
@@ -176,7 +176,7 @@ describe('the weekly newsletter screen', () => {
     await screen.findByText('May 3, 2026');
 
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.getByDisplayValue(exactly('Dean Coffield\nRuby Rundt'))).toBeDisabled();
+    expect(screen.getByDisplayValue(exactly('Dorian Coldwell\nRosamund Rendle'))).toBeDisabled();
     expect(screen.getByText(/You can read the newsletter but not write it/)).toBeInTheDocument();
 
     // Exporting is still offered — the server decides whether it is allowed.

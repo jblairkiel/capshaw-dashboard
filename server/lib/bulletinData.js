@@ -237,9 +237,9 @@ function anniversariesInWeek(start) {
 // elder's telephone number and a deacon's responsibilities, which is exactly
 // the difference between the two tables — only elders carry contact columns.
 // Sorting a congregation's names means sorting on the surname: `ORDER BY name`
-// puts Adam Mowrer before Barton Barrett, which is nobody's idea of a list of
+// puts Abel Morrow before Basil Barnaby, which is nobody's idea of a list of
 // deacons. The surname is the last word of the name, and two people who share
-// one are separated by the whole name, so the Reeces stay in a stable order.
+// one are separated by the whole name, so the Rooks stay in a stable order.
 function bySurname(a, b) {
   const surname = n => String(n || '').trim().split(/\s+/).pop().toLowerCase();
   return surname(a.name).localeCompare(surname(b.name))

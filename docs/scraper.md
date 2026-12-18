@@ -97,10 +97,10 @@ The tracker serves each guest as a card:
 ```
 Pat Lane                     ← the name
 Last on 09/13/26             ← a summary line
-6617 Camilla Drive …         ← an address, beside an icon and no caption
-(256) 777-4009               ← a phone number, likewise
+41 Larkspur Lane …         ← an address, beside an icon and no caption
+(256) 555-0177               ← a phone number, likewise
 Comments                     ← a section label
-Just moved from Foley, AL
+Just moved from Dothan, AL
 Visit History                ← a section label
 <table of dates>
 ```

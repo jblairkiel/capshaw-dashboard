@@ -74,7 +74,7 @@ describe('the catalogue', () => {
 
   test('says when mail is being redirected to the test account', async () => {
     const res = await request(buildApp(ADMIN)).get('/api/emails/catalog');
-    expect(res.body.redirect).toBe('jblairkiel@gmail.com');
+    expect(res.body.redirect).toBe('mail-redirect@example.invalid');
   });
 });
 

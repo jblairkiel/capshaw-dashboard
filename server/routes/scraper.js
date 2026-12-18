@@ -111,7 +111,7 @@ const _saveScraped = db.transaction((data) => {
   // Every earlier reading of this page mistook some other line in a guest's
   // card for their name, and guests are matched by name, so those rows survive
   // the scrape that fixes them — the real person arriving beside a row called
-  // "Just moved from Foley, AL" or "Last on 09/13/26". Once a scrape has read
+  // "Just moved from Dothan, AL" or "Last on 09/13/26". Once a scrape has read
   // guests properly they are cleared: first a name this scrape has just read
   // as somebody's comment. Anything typed in by hand — details, our own notes,
   // a follow-up — is left alone however it is named, exactly as when a guest

@@ -49,7 +49,7 @@ describe('who gets real mail', () => {
   test('by default, nobody: everything goes to the redirect address', () => {
     send('admin@example.com', 'songs@example.com', 'member@example.com', 'dir@example.com');
     expect(Object.values(whereTo()).every(v => v === 'redirected')).toBe(true);
-    expect(new Set(db.prepare('SELECT to_email FROM mail_outbox').all().map(r => r.to_email))).toEqual(new Set(['jblairkiel@gmail.com']));
+    expect(new Set(db.prepare('SELECT to_email FROM mail_outbox').all().map(r => r.to_email))).toEqual(new Set(['mail-redirect@example.invalid']));
   });
 
   test('a role let through: its holders get their own mail, with no test-mode notice', () => {
@@ -129,7 +129,7 @@ describe('the page', () => {
 
   test('shows the redirect, every role with who holds it, the address book, and who gets real mail', async () => {
     const res = await request(buildApp(ADMIN)).put('/api/mail-delivery/roles/songs').send({ deliver: true });
-    expect(res.body).toMatchObject({ redirecting: true, redirectTo: 'jblairkiel@gmail.com' });
+    expect(res.body).toMatchObject({ redirecting: true, redirectTo: 'mail-redirect@example.invalid' });
     const songs = res.body.roles.find(r => r.key === 'songs');
     expect(songs).toMatchObject({ label: 'Song Tracker', deliver: true, holders: [{ name: 'Song Keeper', email: 'songs@example.com' }] });
     expect(res.body.roles[0]).toMatchObject({ key: 'admin', label: 'Admins', deliver: false });

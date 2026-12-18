@@ -48,22 +48,22 @@ describe('typing the newsletter', () => {
     await screen.findByText('May 3, 2026');
     const box = label => screen.getByText(label, { selector: 'span' }).closest('label').querySelector('input, textarea');
     fireEvent.change(box('Updates'), { target: { value: 'New baby boy' } });
-    fireEvent.change(box('Shut-Ins'), { target: { value: 'Opal Grant' } });
+    fireEvent.change(box('Shut-Ins'), { target: { value: 'Opaline Thrush' } });
     fireEvent.change(box('Pregnancies'), { target: { value: 'Ann – June (girl)' } });
     fireEvent.change(box('Evangelists We Support'), { target: { value: 'Tom – Kenya' } });
     fireEvent.change(box('Quote'), { target: { value: 'Rejoice always' } });
     fireEvent.change(screen.getByPlaceholderText('Gal. 6:9'), { target: { value: '1 Thess. 5:16' } });
     fireEvent.change(screen.getByPlaceholderText('$7,125'), { target: { value: '$5,000' } });
     fireEvent.change(screen.getByPlaceholderText('$87,450 (35%)'), { target: { value: '$90,000 (36%)' } });
-    fireEvent.change(box('Leader'), { target: { value: 'Hunter Reece' } });
+    fireEvent.change(box('Leader'), { target: { value: 'Hollis Rook' } });
     fireEvent.change(box('Coming up'), { target: { value: 'Singing on the 10th' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('button', { name: 'Saved' })).toBeInTheDocument();
     expect(puts(calls)[0].body).toEqual({
       quote: 'Rejoice always', quote_ref: '1 Thess. 5:16',
-      updates: 'New baby boy', ongoing: '', shut_ins: 'Opal Grant', pregnancies: 'Ann – June (girl)', evangelists: 'Tom – Kenya',
+      updates: 'New baby boy', ongoing: '', shut_ins: 'Opaline Thrush', pregnancies: 'Ann – June (girl)', evangelists: 'Tom – Kenya',
       offering: '$5,000', building: '$90,000 (36%)',
-      group_notes: { 'group-1': { leader: 'Hunter Reece', note: 'Singing on the 10th' } },
+      group_notes: { 'group-1': { leader: 'Hollis Rook', note: 'Singing on the 10th' } },
     });
     // Typing again means it is no longer saved.
     fireEvent.change(box('Updates'), { target: { value: 'New baby girl' } });

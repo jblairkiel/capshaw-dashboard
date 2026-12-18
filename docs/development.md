@@ -206,9 +206,11 @@ capshaw-dashboard/
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Yes (for Bible Class tab) | Anthropic API key for question generation |
 | `ADMIN_EMAIL` | Recommended | Email of the owner account — promoted to admin on every login |
-| `MAIL_REDIRECT_TO` | No | Redirects all outgoing mail to one address. Defaults to `jblairkiel@gmail.com`; clear it to send for real |
+| `MAIL_REDIRECT_TO` | Recommended | Redirects all outgoing mail to one address. Unset, mail goes to an address that never delivers; set it empty to send for real |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | For email | Mail server. Unset means messages queue but are not sent |
-| `MAIL_FROM` | No | From address on outgoing mail |
+| `MAIL_FROM` | For email | From address on outgoing mail. Set it, or mail goes out from a placeholder address |
+| `BULLETIN_EVANGELIST` | No | The evangelist printed on the newsletter, as `Name \| phone` |
+| `BULLETIN_WEBSITE_ADMINS` | No | The website contacts printed on the newsletter, as `Name <email>; Name <email>` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google OAuth credentials. The Google button only appears when both are set |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | For Facebook sign-in | Facebook OAuth credentials. The Facebook button only appears when both are set |
 | `YAHOO_CLIENT_ID` / `YAHOO_CLIENT_SECRET` | For Yahoo sign-in | Yahoo app credentials. The Yahoo button only appears when both are set |

@@ -62,7 +62,7 @@ describe('telling a birthday from an anniversary', () => {
 
   test('one name on its own reads as a birthday', () => {
     expect(bulletin.looksLikeAnniversary('John Smith')).toBe(false);
-    expect(bulletin.looksLikeAnniversary('Alexander Sandoval')).toBe(false);
+    expect(bulletin.looksLikeAnniversary('Alistair Sandford')).toBe(false);
   });
 });
 
@@ -140,27 +140,27 @@ describe('gathering a week', () => {
   });
 
   test('a congregation is listed by surname, not by first name', () => {
-    // ORDER BY name puts Adam Mowrer before Barton Barrett, which is nobody's
+    // ORDER BY name puts Abel Morrow before Basil Barnaby, which is nobody's
     // idea of a list of deacons.
     const ins = db.prepare('INSERT INTO deacons (name) VALUES (?)');
-    for (const n of ['Adam Mowrer', 'Michael Bacci', 'Barton Barrett', 'Hunter Reece', 'Greg Reece']) ins.run(n);
+    for (const n of ['Abel Morrow', 'Milo Babbage', 'Basil Barnaby', 'Hollis Rook', 'Gideon Rook']) ins.run(n);
 
     expect(bulletin.gather({ sunday: SUNDAY }).deacons.map(d => d.name)).toEqual([
-      'Michael Bacci', 'Barton Barrett', 'Adam Mowrer', 'Greg Reece', 'Hunter Reece',
+      'Milo Babbage', 'Basil Barnaby', 'Abel Morrow', 'Gideon Rook', 'Hollis Rook',
     ]);
   });
 
   test('two people sharing a surname keep a stable order', () => {
     const ins = db.prepare('INSERT INTO deacons (name) VALUES (?)');
-    for (const n of ['Hunter Reece', 'Greg Reece']) ins.run(n);
+    for (const n of ['Hollis Rook', 'Gideon Rook']) ins.run(n);
     expect(bulletin.gather({ sunday: SUNDAY }).deacons.map(d => d.name))
-      .toEqual(['Greg Reece', 'Hunter Reece']);
+      .toEqual(['Gideon Rook', 'Hollis Rook']);
   });
 
   test('an elder\'s telephone number comes through for the newsletter to print', () => {
-    db.prepare('INSERT INTO elders (id,name,phone) VALUES (1,?,?)').run('Barry Britnell', '(256) 541-3405');
+    db.prepare('INSERT INTO elders (id,name,phone) VALUES (1,?,?)').run('Bertram Brightwell', '(256) 555-0141');
     expect(bulletin.gather({ sunday: SUNDAY }).elders[0])
-      .toEqual({ name: 'Barry Britnell', phone: '(256) 541-3405', duties: [] });
+      .toEqual({ name: 'Bertram Brightwell', phone: '(256) 555-0141', duties: [] });
   });
 
   test('the fellowship groups and their addresses come from the distribution lists', () => {
@@ -241,11 +241,11 @@ describe('gathering a week', () => {
   test('several people against one job in a week are listed together', () => {
     const ins = db.prepare('INSERT INTO job_assignments (month,date,service,job,name) VALUES (?,?,?,?,?)');
     ins.run('June 2025', 'June 8', 'Sunday Worship', 'Ushers', 'Chris Black');
-    ins.run('June 2025', 'June 8', 'Sunday Worship', 'Ushers', 'David Chumbley');
+    ins.run('June 2025', 'June 8', 'Sunday Worship', 'Ushers', 'Desmond Chillingworth');
 
     const { dutyRoster } = bulletin.gather({ sunday: SUNDAY });
     expect(dutyRoster.sunday.jobs.find(j => j.job === 'Ushers').names[0])
-      .toBe('Chris Black, David Chumbley');
+      .toBe('Chris Black, Desmond Chillingworth');
   });
 
   test('a job the schedule carries but the roster does not name is still printed', () => {

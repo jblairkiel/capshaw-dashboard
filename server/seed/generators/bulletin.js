@@ -13,38 +13,40 @@
 const { MARK } = require('../people');
 const { sundayOf, addDays } = require('../../lib/bulletinData');
 
+// Every name here is made up. These lists fill a sample newsletter, so none of
+// them may come from a real prayer list.
 const ONGOING = [
-  'Jeannie and Robyn Thornton',
-  'Dean Coffield',
-  'Luke Smith, still a long road ahead in the NICU',
-  'Ruby Rundt',
-  'Melvin Workman',
-  'Virginia Darmer',
+  'Corwin and Maisie Fenwright',
+  'Dorian Coldwell',
+  'Tobias Quillon',
+  'Rosamund Rendle',
+  'Osgood Merriweather',
+  'Verity Haverly',
 ];
 
 const SHUT_INS = [
-  'Sharrin Baird, Mark Denton, Roberta Latimer',
-  'James & Nancy Terry, Jeannie Thornton',
+  'Sabine Bairstow, Amos Penhallow, Hester Lowry',
+  'Ezra & Nell Foxworth, Maisie Fenwright',
 ];
 
 const PREGNANCIES = [
-  'Hailey Westbrook – June (boy)',
-  'Catie Stinson – October (boy)',
-  'Amanda Woodlee – October (girl)',
+  'Lark Hollins – June (boy)',
+  'Juniper Ashby – October (boy)',
+  'Marigold Thane – October (girl)',
 ];
 
 const EVANGELISTS = [
-  'Samuel Lopez – Ocosingo, Mexico',
-  'Luis Mota – Chiapas, Mexico',
-  'Ossafa Gordon – St. George, Grenada',
-  'Joshuah Mutahi Wambugu – Nyeri, Kenya',
-  'Wes Webb – High Springs, Florida',
+  'Silas Moreno – Oaxaca, Mexico',
+  'Tomas Arce – Chiapas, Mexico',
+  'Gideon Hale – Castries, St. Lucia',
+  'Peter Njoroge Kamau – Nakuru, Kenya',
+  'Wade Ellery – Ocala, Florida',
 ];
 
 const UPDATES = [
-  'Elise Mowrer is home from hospital and improving',
-  'The Hartlins are back from their trip and send their thanks',
-  'Brother Alder is recovering well after surgery',
+  'Elodie Morrow is home and doing well',
+  'The Ardleys are back from their trip and send their thanks',
+  'Brother Ormsby is feeling much better',
 ];
 
 const VERSES = [
@@ -53,7 +55,7 @@ const VERSES = [
   ['Let us consider how to stir up one another to love and good works.', 'Heb. 10:24'],
 ];
 
-const LEADERS = ['Hunter Reece', 'Brett Westbrook', 'Barton Barrett', 'Blair Kiel', 'Adam Mowrer', 'Hayden Phillips'];
+const LEADERS = ['Hollis Rook', 'Brent Ashcombe', 'Basil Barnaby', 'Lowell Ainsley', 'Abel Morrow', 'Hal Whitcombe'];
 
 module.exports = {
   id:    'bulletin',
@@ -83,7 +85,7 @@ module.exports = {
         groupNotes[`group-${i + 1}`] = {
           leader,
           // Most weeks a group has nothing coming up.
-          note: random.chance(0.2) ? `Meeting at the ${random.pick(['Reece', 'Hartlin', 'Mowrer'])} home` : '',
+          note: random.chance(0.2) ? `Meeting at the ${random.pick(['Rook', 'Ardley', 'Morrow'])} home` : '',
         };
       });
 
