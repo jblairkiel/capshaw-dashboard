@@ -4,7 +4,10 @@ import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref } from '../lib/phone';
 import WorkSchoolEditor from './WorkSchoolEditor';
+import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import FindByWork from './FindByWork';
+import DirectoryGridView from './DirectoryGridView';
+import MemberMap from './MemberMap';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -172,6 +175,12 @@ function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
           {person && (
             <div className="pt-4 border-t border-gray-100">
               <WorkSchoolEditor person={person} onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />
+            </div>
+          )}
+
+          {person && (
+            <div className="pt-4 border-t border-gray-100">
+              <BirthdayAnniversaryEditor person={person} onSaved={setPerson} />
             </div>
           )}
 
@@ -466,22 +475,26 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         <p className={`text-sm ${syncMsg.includes('failed') ? 'text-red-600' : 'text-emerald-600'}`}>{syncMsg}</p>
       )}
 
-      {/* Families, or Find by work */}
-      <div className="flex gap-1 border-b border-gray-200" role="tablist">
-        {[['families', 'Families'], ['work', 'Find by work']].map(([id, label]) => (
+      {/* Families, Find by work, the Member Map, or Data validation */}
+      <div className="flex gap-1 overflow-x-auto border-b border-gray-200 [scrollbar-width:none]" role="tablist">
+        {[['families', 'Families'], ['work', 'Find by work'], ['map', 'Member Map'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
           <button
             key={id}
             role="tab"
             aria-selected={view === id}
             onClick={() => setView(id)}
-            className={`px-3 py-2 text-sm -mb-px border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
+            className={`shrink-0 whitespace-nowrap px-3 py-2 text-sm border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {view === 'work' ? (
+      {view === 'grid' && canEdit ? (
+        <DirectoryGridView />
+      ) : view === 'map' ? (
+        <MemberMap />
+      ) : view === 'work' ? (
         <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
       ) : (<>
       {workCount && workCount.filled === 0 && (

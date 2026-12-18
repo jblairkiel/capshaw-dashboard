@@ -2,7 +2,8 @@
 //
 // The same sections the page shows (server/lib/howItWorks.js), laid out for
 // print: a cover, a table of contents whose every line is a link to its
-// section, then the sections, each with its flowcharts drawn the way the page
+// section, then the sections in the page's outline — the basics, then each
+// menu across the top of the portal, a part each — each with its flowcharts drawn the way the page
 // draws them (the same layout, server/lib/flowLayout.js). The PDF also carries
 // bookmarks, so a reader's sidebar lists the sections too.
 //
@@ -59,7 +60,20 @@ const plain = text => runs(text).map(r => r.text).join('');
 
 const destination = id => `section-${id}`;
 
-function renderHowItWorks({ sections, admin = false, generatedAt = new Date() }) {
+// The sections grouped into the outline's parts, one per menu in order. A
+// section under no menu given (or when no menus are given) still gets printed,
+// in a last part of its own.
+function partsOf(sections, menus) {
+  const parts = menus
+    .map(m => ({ label: m.label, sections: sections.filter(s => s.menu === m.id) }))
+    .filter(p => p.sections.length);
+  const placed = new Set(parts.flatMap(p => p.sections));
+  const rest = sections.filter(s => !placed.has(s));
+  if (rest.length) parts.push({ label: parts.length ? 'More' : 'How It Works', sections: rest });
+  return parts;
+}
+
+function renderHowItWorks({ sections, menus = [], admin = false, generatedAt = new Date() }) {
   const doc = new PDFDocument({
     size: 'LETTER', margin: MARGIN, bufferPages: true, pageMode: 'UseOutlines',
     info: { Title: 'How It Works — Capshaw Church of Christ Member Portal', Author: 'Capshaw Church of Christ' },
@@ -294,9 +308,8 @@ function renderHowItWorks({ sections, admin = false, generatedAt = new Date() })
   doc.text(`Made ${generatedAt.toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' })}.`, { width: W });
 
   // ── The contents, filled in at the end ──
-  const everyone = sections.filter(s => s.audience === 'everyone');
-  const admins = sections.filter(s => s.audience === 'admins');
-  const tocLines = sections.length + (admins.length ? 2 : 0);
+  const parts = partsOf(sections, menus);
+  const tocLines = sections.length + parts.length * 2;
   const tocPages = Math.max(1, Math.ceil(tocLines / 26));
   const tocStart = doc.bufferedPageRange().count;
   for (let i = 0; i < tocPages; i++) doc.addPage();
@@ -310,13 +323,13 @@ function renderHowItWorks({ sections, admin = false, generatedAt = new Date() })
     doc.moveDown(0.6);
   };
 
-  const drawSection = (s, first) => {
+  const drawSection = (s, first, bookmarks) => {
     if (!first) ensure(160);
     if (!first && room() < BOTTOM - MARGIN) doc.moveDown(0.8);
     pageOf[s.id] = doc.bufferedPageRange().start + doc.bufferedPageRange().count - 1;
     // pdfkit takes the top of the view in page coordinates from the top.
     doc.addNamedDestination(destination(s.id), 'XYZ', null, Math.max(0, doc.y - 8), null);
-    doc.outline.addItem(s.title);
+    bookmarks.addItem(s.title);
     doc.x = MARGIN;
     doc.font(BOLD).fontSize(16).fillColor(NAVY).text(s.title, MARGIN, doc.y, { width: W });
     const ruleY = doc.y + 3;
@@ -329,12 +342,12 @@ function renderHowItWorks({ sections, admin = false, generatedAt = new Date() })
     s.blocks.forEach(block);
   };
 
-  partHeading('For everyone', 'Part one');
-  everyone.forEach((s, i) => drawSection(s, i === 0));
-  if (admins.length) {
-    partHeading('For admins', 'Part two');
-    admins.forEach((s, i) => drawSection(s, i === 0));
-  }
+  parts.forEach((part, n) => {
+    partHeading(part.label, `Part ${n + 1}`);
+    // Bookmarks nest the same way: each part, with its sections under it.
+    const bookmarks = doc.outline.addItem(part.label);
+    part.sections.forEach((s, i) => drawSection(s, i === 0, bookmarks));
+  });
 
   // ── Back to the contents ──
   doc.switchToPage(tocStart);
@@ -369,9 +382,7 @@ function renderHowItWorks({ sections, admin = false, generatedAt = new Date() })
     doc.font(BOLD).fontSize(9.5).fillColor(GOLD).text(title.toUpperCase(), MARGIN, doc.y, { characterSpacing: 1 });
     doc.moveDown(0.4);
   };
-  tocPart('For everyone');
-  everyone.forEach(tocEntry);
-  if (admins.length) { tocPart('For admins'); admins.forEach(tocEntry); }
+  parts.forEach(part => { tocPart(part.label); part.sections.forEach(tocEntry); });
 
   // ── Page numbers, everywhere but the cover ──
   const { start, count } = doc.bufferedPageRange();

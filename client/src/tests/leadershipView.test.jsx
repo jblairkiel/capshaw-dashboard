@@ -152,18 +152,15 @@ describe('managing the eldership and diaconate', () => {
     expect(patch.body).toEqual({ name: 'Cal Price', duties: ['Building', 'Sound'] });
   });
 
-  // Known copy bug: the dialog title and the error both say "an deacon"
-  // (LeadershipView.jsx PersonForm builds `Add an ${label}` and `An ${label} needs a name`).
-  // These assertions document the current text.
   test('a blank deacon name is refused before anything is sent', async () => {
     const api = mockApi();
     render(<LeadershipView />);
     await screen.findByText('Cal Price');
     fireEvent.click(screen.getByRole('button', { name: 'Add a deacon' }));
-    const dialog = screen.getByRole('dialog', { name: 'Add an deacon' });
+    const dialog = screen.getByRole('dialog', { name: 'Add a deacon' });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: '   ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByText('An deacon needs a name')).toBeInTheDocument();
+    expect(within(dialog).getByText('A deacon needs a name')).toBeInTheDocument();
     expect(api.calls.some(c => c.method !== 'GET')).toBe(false);
   });
 

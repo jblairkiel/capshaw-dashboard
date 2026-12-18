@@ -165,6 +165,15 @@ const ALL_TAB_IDS = new Set([
   ...ADMIN_ITEMS.map(i => i.id),
 ]);
 
+// Whether this person may open a page: an office page needs its area, an
+// admin page needs an admin, and everything else is open to anyone signed in.
+function canOpenPage(user, page) {
+  const office = OFFICE_ITEMS.find(i => i.id === page);
+  if (office) return office.when(user);
+  if (ADMIN_ITEMS.some(i => i.id === page)) return isAdmin(user);
+  return true;
+}
+
 // A generated email points here with ?page=&group=&event=&workflow=&plan=&guest=&game=&tab=&date=&service= (see
 // server/mail/notify.js). Read once on load and then the URL is stripped, so
 // a later remount — impersonation starting or stopping, say — does not jump
@@ -282,8 +291,9 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
   // clicking anywhere else in the nav after landing must behave exactly like
   // it always has.
   const [deepLink] = useState(deepLinkFromUrl);
-  // Everyone lands on their own week; a link from an email still lands where it points.
-  const [activeTab,   setActiveTab]   = useState(deepLink?.page || 'my-week');
+  // Everyone lands on their own week; a link from an email still lands where it
+  // points, unless it points at a page this person cannot use.
+  const [activeTab,   setActiveTab]   = useState(() => (deepLink && canOpenPage(user, deepLink.page) ? deepLink.page : 'my-week'));
   const [upcomingTab, setUpcomingTab] = useState(deepLink?.page === 'upcoming' && deepLink.tab || 'order');
   const [rosterTab,   setRosterTab]   = useState(deepLink?.page === 'service-roster' && deepLink.tab || 'scheduled');
   // Which sign-up the Sign-Ups page opens on: its permanent link, or one
@@ -632,8 +642,10 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {/* Every member may look people up; whoever holds the Member Directory
           area (and admins) may also add, edit and remove them. */}
+      {/* The Member Map marks itself data-wide-page, so it gets more of a wide
+          window than the rest of the directory does. */}
       {!updating && activeTab === 'directory' && (
-        <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
+        <main className="w-full max-w-7xl has-[[data-wide-page]]:max-w-[112rem] mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           <DirectoryView canEdit={hasArea(user, 'directory')} canSync={admin} />
         </main>
       )}

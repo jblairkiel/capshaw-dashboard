@@ -234,7 +234,8 @@ describe('AnniversariesView', () => {
       { month: 'January', date: '1/15', names: 'John & Jane Smith', monthNum: 1, day: 15 },
     ];
     render(<AnniversariesView data={data} />);
-    expect(screen.getByText('John & Jane Smith')).toBeInTheDocument();
+    // Also under Coming Up when the test runs within 30 days of it.
+    expect(screen.getAllByText('John & Jane Smith').length).toBeGreaterThan(0);
   });
 
   describe('with years', () => {

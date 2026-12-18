@@ -62,10 +62,11 @@ function PersonForm({ group, person, onClose, onSaved }) {
 
   const set = (key, value) => setForm(p => ({ ...p, [key]: value }));
   const label = isElder ? 'elder' : 'deacon';
+  const article = isElder ? 'an' : 'a';
 
   async function submit(e) {
     e.preventDefault();
-    if (!form.name.trim()) return setError(`An ${label} needs a name`);
+    if (!form.name.trim()) return setError(`${isElder ? 'An' : 'A'} ${label} needs a name`);
     setBusy(true); setError('');
     try {
       const body = {
@@ -102,7 +103,7 @@ function PersonForm({ group, person, onClose, onSaved }) {
   const head  = 'text-xs font-medium text-gray-500 uppercase tracking-wide';
 
   return (
-    <Dialog title={isNew ? `Add an ${label}` : `Edit ${person.name}`} onClose={onClose} width="max-w-md">
+    <Dialog title={isNew ? `Add ${article} ${label}` : `Edit ${person.name}`} onClose={onClose} width="max-w-md">
       <form onSubmit={submit} className="space-y-3">
         <label className="block">
           <span className={head}>Name <span className="text-red-400" aria-hidden="true">*</span></span>

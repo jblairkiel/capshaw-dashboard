@@ -10,6 +10,12 @@ export function looksLikeAnniversary(names) {
   return /\s(?:&|and)\s/i.test(s) || /\b\d+\s*(?:yr|year)s?\b/i.test(s);
 }
 
+// A row from a profile says which it is; one from the church website's list
+// is guessed from its names.
+export function isAnniversary(a) {
+  return a.kind ? a.kind === 'anniversary' : looksLikeAnniversary(a.names);
+}
+
 // "3/15/1962", or the date as the site gave it when the year is not known.
 export function dateWithYear(a) {
   return a.year ? `${a.monthNum}/${a.day}/${a.year}` : a.date;
@@ -21,5 +27,5 @@ export function milestone(a, nextYear) {
   if (!a.year || !nextYear) return '';
   const n = nextYear - a.year;
   if (n <= 0) return '';
-  return looksLikeAnniversary(a.names) ? `${n} ${n === 1 ? 'year' : 'years'}` : `turns ${n}`;
+  return isAnniversary(a) ? `${n} ${n === 1 ? 'year' : 'years'}` : `turns ${n}`;
 }

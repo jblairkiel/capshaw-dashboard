@@ -285,6 +285,22 @@ describe('POST /api/members/update', () => {
     expect(await sam({ id: 4, role: 'approved', areas: ['directory'] })).toMatchObject({ year: 1990 });
   });
 
+  test('a birthday from a profile joins the list, its year kept to the church office', async () => {
+    const anniversaries = table([['March'], ['3/14', 'Ray Harris'], ['3/20', 'Sam Harris']]);
+    serveSite({ '/members/anniversaries-members-non-members': page(anniversaries) });
+    await request(buildApp(ADMIN)).post('/api/members/update');
+    const ray = db.prepare("SELECT id FROM directory WHERE name = 'Ray Harris'").get();
+    db.prepare('INSERT INTO person_dates (directory_id, birth_month, birth_day, birth_year) VALUES (?, 3, 14, 1962)').run(ray.id);
+
+    const list = async user => (await request(buildApp(user)).get('/api/members/data')).body.data.anniversaries;
+    const forMember = await list(MEMBER);
+    expect(forMember.map(a => a.names)).toEqual(['Ray Harris', 'Sam Harris']);
+    expect(forMember[0]).toMatchObject({ kind: 'birthday', fromProfile: true, year: null });
+    expect(forMember[0]).not.toHaveProperty('hideYear');
+    expect((await list(ADMIN))[0]).toMatchObject({ year: 1962, hideYear: true });
+    db.prepare('DELETE FROM person_dates').run();
+  });
+
   test('fails outright when the site bounces the scraper to the login page', async () => {
     serveSite({ '/members/attendance': page('', { url: 'https://capshawchurch.org/members/login' }) });
 

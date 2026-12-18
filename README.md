@@ -1222,6 +1222,70 @@ they were edited, linked to an account, or carry preferences.
 
 ---
 
+## Member Map
+
+**Member Directory → Member Map** puts every household with a street address
+on a Google map, one pin per address, for any `approved` member, the same
+people who already read those addresses on the family cards. Tapping a pin
+shows the family, who lives there, the address and a **Directions** link.
+
+**Leaving a household off.** Above the map, a member whose entry has an
+address sees **Show our home on the Member Map**. Unticking it sets
+`directory.map_hidden` on everybody at that address, and a household with it
+set on anybody is left off. Whoever holds `directory` can do the same for any
+household through `PUT /api/member-map/household/:personId`, and sees how many
+households have opted out (never which). The flag is kept on the person, so
+moving house does not quietly put a family back on, and it marks the entry
+edited so the website sync never deletes it. Every change is in the action
+history.
+
+**Turning addresses into pins.** `server/lib/memberMap.js` asks Google's
+Geocoding API where each address is, 25 per request, and the tab asks again
+until all have been tried. Positions are kept in the `geocodes` table for 30
+days, which is as long as Google's terms allow, then looked up afresh.
+Addresses Google cannot place are listed for the directory's keeper to check.
+
+**Why the map is a frame.** Google's map script needs a looser Content
+Security Policy than the portal keeps (it evaluates code and loads from many
+Google hosts). The map is its own small page, `GET /api/member-map/frame`,
+shown in a frame on the tab, with Google's recommended nonce-based policy on
+that page alone, so every other page keeps Helmet's strict defaults. Names and
+addresses go into that page as JSON data and are written into the map as text.
+
+**Map, grid, or both.** The tab shows the map, a grid of household cards,
+or both side by side (the default; stacked on a phone), and remembers the
+choice on each device. The grid has a search by name or street, which also
+keeps only the matching pins on the map. *Show on map* on a card opens that
+home on the map, and clicking a pin picks its card. The tab and the frame talk
+with `postMessage`, and each side only listens to the other: the same origin,
+and the frame's own window (or its parent).
+
+**The church buildings.** The Harvest building (8941 Wall Triana Hwy, where
+the church meets now, a navy pin) and the new building at 15883 Sanderson Road
+(a gold pin) have pins of their own with a cross, drawn above the homes and
+never hidden by the search. A key above the map names both and opens each one.
+They are listed in `CHURCH_BUILDINGS` in `server/lib/memberMap.js`, which is
+the one place to change once the church moves (set `current` on the new one).
+
+**Setting it up.** In Google Cloud, on a project with billing turned on
+(Google requires it, but each of these APIs has 10,000 free uses a month,
+which a congregation this size will not reach):
+
+1. Enable the **Maps JavaScript API** and the **Geocoding API**.
+2. Create a browser key. Restrict it to *Websites*, `https://members.capshaw.org/*`
+   (plus `http://localhost:5173/*` for development), and to the Maps JavaScript
+   API. Set it as `GOOGLE_MAPS_API_KEY`.
+3. Create a server key restricted to the Geocoding API (by the server's IP
+   address if it has a fixed one). Set it as `GOOGLE_MAPS_GEOCODING_KEY`. A
+   key restricted to websites cannot be used for this.
+4. Optional: create a Map ID and set `GOOGLE_MAPS_MAP_ID` for Google's newer
+   pins. Without it the classic pins are used.
+
+Until a browser key is set the tab says the map is not set up and lists every
+household with an **Open in Google Maps** link, which needs no key.
+
+---
+
 ## Member Match
 
 **Grow → Member Match** is a game: a photo from the directory, and a name to
@@ -1274,6 +1338,22 @@ is "here is a photo, guess whose" for the [Member Match](#member-match) game,
 so any approved member gets any photo — a matching game limited to your own
 household would not be much of one. Neither route trusts the filename it is
 given beyond checking it against what is actually on disk.
+
+**Uploaded photos** (a person's own photo, or the family photo, put up from
+My Household or the directory) are shrunk in the browser before they are sent.
+Picking a file opens a size box (`client/src/components/PhotoResizer.jsx`,
+`client/src/lib/photoResize.js`) with sizes measured on the photo's longest
+side: Small 640, Medium 1024, Large 1600 and Extra large 2048 pixels, offering
+none bigger than the photo already is ("Full size" stands in when it is
+smaller). One person's photo starts on Medium and a family photo on Large,
+since faces are cropped from it. The box previews the very file that will be
+uploaded, with its pixels and size, and can show it at actual pixels. The photo
+is drawn afresh as a JPEG (quality 0.88, lowered step by step if it would pass
+5 MB), halving on the way down for a clean result, so camera details and
+location are not uploaded. Files over 40 MB are not opened. As a safety net
+the upload routes refuse any photo over 2048 pixels on its longest side
+(`MAX_UPLOAD_SIDE` in `server/routes/profile.js`, read from the file's header
+by `photoStore.imageSize`), alongside the 5 MB limit.
 
 A photo given only as a URL is counted but not downloaded — that would mean one
 request per member. If the church site turns out to serve photos that way, the
@@ -2398,6 +2478,9 @@ pm2 restart capshaw-dashboard
 | `YAHOO_CLIENT_ID` / `YAHOO_CLIENT_SECRET` | For Yahoo sign-in | Yahoo app credentials. The Yahoo button only appears when both are set |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | For Microsoft sign-in | Microsoft app registration's client ID and secret value. The Microsoft button only appears when both are set |
 | `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | For Apple sign-in | Services ID, Team ID, key ID and the `.p8` key (line breaks as `\n`). The Apple button only appears when all four are set |
+| `GOOGLE_MAPS_API_KEY` | For the Member Map | Browser key for the Maps JavaScript API, restricted to the portal's address. Without it the Member Map tab lists households with Google Maps links instead |
+| `GOOGLE_MAPS_GEOCODING_KEY` | For the Member Map | Server key for the Geocoding API. Falls back to `GOOGLE_MAPS_API_KEY`, which only works if that key is not restricted to websites |
+| `GOOGLE_MAPS_MAP_ID` | No | Map ID for Google's newer pins on the Member Map |
 | `YOUTUBE_CHANNEL` | No | Channel handle for the Livestreams tab (default `@CapshawChurch`) |
 | `YOUTUBE_CHANNEL_ID` | No | Skips the handle lookup by giving the `UC…` channel id outright |
 | `NODE_ENV` | Production only | Set to `production` to serve the React build |

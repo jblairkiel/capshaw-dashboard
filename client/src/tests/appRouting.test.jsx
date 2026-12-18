@@ -492,17 +492,12 @@ describe('App — pages that depend on role or area', () => {
     ['bug-reports', 'BugReportsView'], ['tour-report', 'TourReportView'], ['mail-delivery', 'MailDeliveryView'],
     ['mail-groups', 'MailGroupsView'], ['emails', 'EmailsView'], ['record-keeping', 'ReportsPage'],
     ['member-attendance', 'MemberAttendanceView'], ['bulletin', 'WeeklyBulletinView'],
-  ])('a link to %s shows a member without access nothing of it', async (page, view) => {
-    // NOTE (reported bug): App.jsx says such a link "should fall back to the
-    // default tab, not silently render nothing", but deepLinkFromUrl accepts
-    // any known page id, so today the member gets an empty page — no My Week.
-    // This pins the current behaviour; the last line is what would change.
+  ])('a link to %s lands a member without access on My Week', async (page, view) => {
     at(`/?page=${page}`);
     mockApi();
     render(<App />);
-    await screen.findByText(/Capshaw Church of Christ — Member Portal/);
+    expect(await screen.findByTestId('MyWeekView')).toBeInTheDocument();
     expect(screen.queryByTestId(view)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('MyWeekView')).not.toBeInTheDocument();
   });
 });
 
@@ -528,6 +523,14 @@ describe('App — links from emails', () => {
     await screen.findByTestId(view);
     expect(propsOf(view)).toMatchObject(expected);
     expect(window.location.search).toBe('');
+  });
+
+  test('an admin following a link to an admin page lands on it', async () => {
+    at('/?page=users');
+    mockApi({ me: { user: ADMIN } });
+    render(<App />);
+    expect(await screen.findByTestId('UsersView')).toBeInTheDocument();
+    expect(screen.queryByTestId('MyWeekView')).not.toBeInTheDocument();
   });
 
   test('a reports link keeps its tab', async () => {
@@ -632,13 +635,13 @@ describe('App — the header, tour, footer and display board', () => {
     expect(screen.queryByTestId('BugReportDialog')).not.toBeInTheDocument();
   });
 
-  test('a page this member cannot see files a report with no page label', async () => {
+  test('a report filed after a link to a page this member cannot see is labelled My Week', async () => {
     at('/?page=users');
     mockApi();
     render(<App />);
-    await screen.findByText(/Capshaw Church of Christ — Member Portal/);
+    await screen.findByTestId('MyWeekView');
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
-    expect(propsOf('BugReportDialog')).toEqual({ pageId: 'users', pageLabel: '' });
+    expect(propsOf('BugReportDialog')).toEqual({ pageId: 'my-week', pageLabel: 'My Week' });
   });
 
   test('signing out from the header goes to the sign-in page', async () => {

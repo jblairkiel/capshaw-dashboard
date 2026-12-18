@@ -87,9 +87,13 @@ const NOT_FILLED = {
   bible_quiz_accepts: 'Answers the Bible Quiz Keeper decided should count. A made-up one would change how real games are marked.',
   bible_quiz_retired: 'Questions the Bible Quiz Keeper took out of play. A made-up one would quietly remove a good question from every game.',
   work_local_terms: 'Job words the directory keeper taught the picker. A made-up one would change what real members are offered when they fill in their work.',
+  geocodes: 'Where Google found each address for the Member Map. A cache of Google\'s answers for real addresses: a made-up position would put a pin in the wrong place.',
   work_categories: 'Work categories members added. A made-up one would show in every member\'s category list and in Find by work.',
   seed_batches: 'The record of what sample data made.',
   seed_records: 'The record of what sample data made.',
+  directory_grid_saves: 'Each save from the directory data grid, kept so it can be undone. Made-up saves would offer to undo changes nobody made.',
+  directory_report_waivers: 'People the directory keeper marked not applicable on a report. Made-up marks would hide the gaps the reports exist to show.',
+  directory_update_mails: 'Each profile update email sent from Data validation. A made-up one would say members were emailed when nobody was.',
 };
 
 // ─── Made-up but plausible ────────────────────────────────────────────────────

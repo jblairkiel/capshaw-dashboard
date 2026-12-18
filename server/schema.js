@@ -1816,6 +1816,50 @@ function initSchema(db) {
   addColumn('person_work', 'occupation_category', "TEXT NOT NULL DEFAULT ''");
   addColumn('person_work', 'second_category',     "TEXT NOT NULL DEFAULT ''");
 
+  // ── Member Map ──────────────────────────────────────────────────────────────
+  // The Member Map tab on the directory (lib/memberMap.js) puts each household
+  // on a Google map. `map_hidden` is a household's own "leave us off the map":
+  // set on everybody at the address, and a household with it on anybody is
+  // left off. Kept on the person, not the address, so moving house does not
+  // quietly put a family back on.
+  addColumn('directory', 'map_hidden', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Where Google found each address, so the map is not looked up afresh on
+  // every visit. Google's terms allow keeping a found position for 30 days,
+  // so a row older than that is looked up again. `status` is 'ok' or
+  // 'not-found' (an address Google could not place, retried on the same
+  // schedule in case it was corrected).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS geocodes (
+      query       TEXT PRIMARY KEY,
+      status      TEXT NOT NULL DEFAULT 'ok',
+      lat         REAL,
+      lng         REAL,
+      geocoded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  // ── Birthdays and anniversaries from profiles ──────────────────────────────
+  // A person's birthday and wedding anniversary, typed on their profile by
+  // their household or whoever looks after the directory (lib/personDates.js).
+  // Month and day show on Birthdays & Anniversaries for every member; the
+  // years are for the church office only (admins and directory keepers), to
+  // help organize groups. None of it comes from capshawchurch.org, so a row
+  // here keeps its person through the sync (lib/directorySync.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS person_dates (
+      directory_id      INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      birth_month       INTEGER,
+      birth_day         INTEGER,
+      birth_year        INTEGER,
+      anniversary_month INTEGER,
+      anniversary_day   INTEGER,
+      anniversary_year  INTEGER,
+      updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_by        INTEGER  -- users.id; a plain number, like person_work.updated_by
+    );
+  `);
+
   // ── Welcome tour ────────────────────────────────────────────────────────────
   // The guided tour a member is offered the first time they open the portal
   // after an admin approves them (lib/memberTour.js), and how each run of it
@@ -1896,6 +1940,61 @@ function initSchema(db) {
               OR (u.last_login IS NOT NULL AND (u.approved_at IS NULL OR u.last_login > u.approved_at)))
     `);
   }
+
+  // ── Directory data grid ─────────────────────────────────────────────────────
+  // Whoever looks after the directory can change many people at once from the
+  // data grid (lib/directoryGrid.js), and clear somebody off one of its
+  // validation reports with a reason ("has no email by choice").
+  //
+  //   directory_grid_saves     each save from the grid: every cell it changed,
+  //                            from and to, so it can be undone. Kept here and
+  //                            not in the action history, which leaves birth
+  //                            years out (lib/personDates.js describe).
+  //   directory_report_waivers one row per person per report they are marked
+  //                            "not applicable" on, with who said so and why.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_grid_saves (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER,  -- users.id; a plain number, like action_log.user_id
+      user_name  TEXT    NOT NULL DEFAULT '',
+      created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      -- JSON: [{ id, name, field, from, to }]
+      changes    TEXT    NOT NULL DEFAULT '[]',
+      -- The save this one undid, when it was an undo.
+      undo_of    INTEGER,
+      undone_by_save INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS directory_report_waivers (
+      directory_id INTEGER NOT NULL REFERENCES directory(id) ON DELETE CASCADE,
+      report       TEXT    NOT NULL,
+      reason       TEXT    NOT NULL DEFAULT '',
+      created_by   INTEGER,  -- users.id
+      created_by_name TEXT NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (directory_id, report)
+    );
+  `);
+
+  // directory_update_mails: each "please update your profile" email sent from
+  // Member Directory → Data validation, so the tab can say when the last one
+  // went out, by whom, and to how many. The messages themselves are in
+  // mail_outbox with the context 'directory-update:<id>'.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_update_mails (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      sent_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      sent_by      INTEGER,  -- users.id; a plain number, like action_log.user_id
+      sent_by_name TEXT    NOT NULL DEFAULT '',
+      -- The report it was limited to, or '' for everyone in the directory.
+      report       TEXT    NOT NULL DEFAULT '',
+      note         TEXT    NOT NULL DEFAULT '',
+      addresses    INTEGER NOT NULL DEFAULT 0,
+      people       INTEGER NOT NULL DEFAULT 0,
+      no_email     INTEGER NOT NULL DEFAULT 0,
+      test_mode    INTEGER NOT NULL DEFAULT 0
+    );
+  `);
 
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');

@@ -20,6 +20,7 @@ const weeklyReports = require('./weeklyReports');
 const rotationMail = require('./rotations');
 const notices = require('./notices');
 const myWeek = require('./myWeek');
+const directoryUpdate = require('./directoryUpdate');
 
 const CATEGORIES = [
   { id: 'notifications', label: 'Notifications', description: 'Messages to one person about their own account or something waiting on them.' },
@@ -396,6 +397,18 @@ const EMAILS = [
           items: [{ itemId: 1, taken: 3, needed: 4, full: false }, { itemId: 2, taken: 3, needed: 3, full: true }] }],
       },
       message: 'We still need one more main dish — can you help?', from: SAMPLE.user.name,
+    }),
+  },
+
+  {
+    id: 'directory-update', category: 'bulletin',
+    name: 'Please check your details',
+    audience: 'Everyone in the directory with an email address, or only the people on one report. A household that shares an address gets one email.',
+    trigger: 'Whoever looks after the directory presses Email members to update on Member Directory → Data validation. It says what the directory is missing for each person and links to their profile.',
+    like: ['directory-update:%'],
+    preview: () => directoryUpdate.compose.updateRequest({
+      people: [{ name: SAMPLE.user.name, missing: ['no-birthdate', 'no-photo'] }],
+      note: 'We are printing a new directory in the spring.', from: 'Another Member',
     }),
   },
 

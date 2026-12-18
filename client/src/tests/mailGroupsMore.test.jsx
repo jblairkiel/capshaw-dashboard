@@ -132,15 +132,15 @@ describe('Email Groups, further', () => {
   // Known bug, documented rather than fixed: GroupDetail sets `error` when the
   // group fails to load, but returns "Loading…" whenever `data` is null before
   // it ever renders the error — so the reason is never shown.
-  test('a group that fails to load stays on Loading… (the error is swallowed)', async () => {
+  test('a group that fails to load says why and leads back to the list', async () => {
     vi.stubGlobal('fetch', vi.fn(url => Promise.resolve({
       json: () => Promise.resolve(url === '/api/mail/groups' ? GROUPS : { success: false, error: 'No such group' }),
     })));
     render(<MailGroupsView />);
     fireEvent.click(await screen.findByText('Elders'));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-    await new Promise(r => setTimeout(r, 0));
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(screen.queryByText('No such group')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No such group');
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '← All groups' }));
+    expect(await screen.findByText('Elders')).toBeInTheDocument();
   });
 });
