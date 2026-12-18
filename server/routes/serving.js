@@ -19,9 +19,12 @@ const express = require('express');
 const router  = express.Router();
 const db      = require('../db');
 const { requireAuth, requireApproved, requireArea, holdsArea } = require('../middleware/auth');
-const { WORSHIP_ROLES, PREFERENCE_LEVELS } = require('../lib/people');
+const {
+  WORSHIP_ROLES, PREFERENCE_LEVELS, MEMBERSHIPS, PARTICIPATION_OVERRIDES,
+  isMembership, isParticipationOverride, isWorshipParticipant, participatesByDefault, participationReason,
+} = require('../lib/people');
 const worship = require('../lib/worship');
-const { SERVICES, MONTHS, parseMonth, servicesIn } = require('../workflows/scheduling');
+const { SERVICES, MONTHS, parseMonth, servicesIn, serviceRank } = require('../workflows/scheduling');
 const serviceJobs = require('../lib/serviceJobs');
 const engine = require('../workflows/engine');
 const notifications = require('../lib/notifications');
@@ -31,6 +34,7 @@ const mailer = require('../mail/mailer');
 const plans = require('../lib/worshipPlans');
 const actionLog = require('../lib/actionLog');
 const blackouts = require('../lib/blackouts');
+const notices = require('../mail/notices');
 
 const AREA = 'serving-schedule';
 const manageOnly = requireArea(AREA);
@@ -39,19 +43,40 @@ router.use(requireAuth);
 
 // ─── Lookups ──────────────────────────────────────────────────────────────────
 
+// The months on record, earliest first. A month heading that cannot be read
+// as a month goes after the ones that can.
 function monthsOnRecord() {
   return db.prepare("SELECT month, COUNT(*) AS slots FROM job_assignments WHERE month <> '' GROUP BY month")
     .all()
     .map(r => ({ ...r, parsed: parseMonth(r.month) }))
     .sort((a, b) => {
-      if (!a.parsed || !b.parsed) return a.month.localeCompare(b.month);
-      return b.parsed.year - a.parsed.year || b.parsed.monthIndex - a.parsed.monthIndex;
+      if (!a.parsed || !b.parsed) return (a.parsed ? 0 : 1) - (b.parsed ? 0 : 1) || a.month.localeCompare(b.month);
+      return a.parsed.year - b.parsed.year || a.parsed.monthIndex - b.parsed.monthIndex;
     })
     .map(({ month, slots }) => ({ month, slots }));
 }
 
+// Which a page opens on when none is asked for: the latest month built.
+function latestMonth(months) {
+  const readable = months.filter(m => parseMonth(m.month));
+  return (readable[readable.length - 1] || months[0])?.month || '';
+}
+
+// A month's slots in the order they happen: by day, then by service within the
+// day, then in the order the schedule lists the jobs. A slot with no day of its
+// own (the monthly visual preparation) comes last. Everything that lists the
+// roster — the page, the PDF, the emails — reads it through here.
 function assignmentsIn(month) {
-  return db.prepare('SELECT id, month, date, service, job, name FROM job_assignments WHERE month = ? ORDER BY id ASC').all(month);
+  return db.prepare('SELECT id, month, date, service, job, name FROM job_assignments WHERE month = ? ORDER BY id ASC')
+    .all(month)
+    .map(slot => ({ slot, iso: blackouts.dateOf(slot.month, slot.date) || '' }))
+    .sort((a, b) =>
+      (a.iso ? 0 : 1) - (b.iso ? 0 : 1)
+      || a.iso.localeCompare(b.iso)
+      || serviceRank(a.slot.service) - serviceRank(b.slot.service)
+      || String(a.slot.service).localeCompare(String(b.slot.service))
+      || a.slot.id - b.slot.id)
+    .map(({ slot }) => slot);
 }
 
 function personFor(user) {
@@ -141,7 +166,7 @@ function jobsOf(name, today = new Date()) {
       const iso = blackouts.dateOf(s.month, s.date) || '';
       return { id: s.id, month: s.month, date: s.date, iso, service: s.service, job: s.job, past: !!iso && iso < todayIso, replacement: asked.get(s.id) || null };
     })
-    .sort((a, b) => (a.iso || '9999').localeCompare(b.iso || '9999') || a.id - b.id);
+    .sort((a, b) => (a.iso || '9999').localeCompare(b.iso || '9999') || serviceRank(a.service) - serviceRank(b.service) || a.id - b.id);
   return {
     thisMonth: { month: monthLabel(now), jobs: shape(monthLabel(now)) },
     nextMonth: { month: monthLabel(next), jobs: shape(monthLabel(next)) },
@@ -156,7 +181,7 @@ router.get('/', (req, res) => {
   const months  = monthsOnRecord();
   const wanted  = req.query.month && months.some(m => m.month === req.query.month)
     ? req.query.month
-    : months[0]?.month || '';
+    : latestMonth(months);
   const person  = personFor(req.user);
 
   const canManage = holdsArea(req.user, AREA);
@@ -257,17 +282,36 @@ router.get('/assignments/:id/candidates', requireApproved, manageOnly, (req, res
   res.json({ success: true, slot: found.slot, candidates: found.candidates });
 });
 
+// ─── GET /api/serving/months/pdf?month= ──────────────────────────────────────
+// The month as a PDF (lib/rosterPdf.js) — "Download PDF". The schedule is for
+// the whole church family to read, so any approved member may have it.
+
+router.get('/months/pdf', requireApproved, (req, res) => {
+  const month = String(req.query?.month || '').trim();
+  const rows = assignmentsIn(month);
+  if (!month || !rows.length) return res.status(404).json({ success: false, error: `There is no schedule for ${month || 'that month'} yet` });
+  const { rosterPdf, pdfFilename } = require('../lib/rosterPdf');
+  const pdf = rosterPdf({ month, rows: rows.map(({ date, service, job, name }) => ({ date, service, job, name })) });
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="${pdfFilename(month)}"`);
+  res.set('Cache-Control', 'private, no-store');
+  res.send(pdf);
+});
+
 // ─── POST /api/serving/months/notify  { month } ───────────────────────────────
-// Once the month is as the schedule keeper wants it: each man down for a job
-// is emailed his own, and everyone who has not opted out gets the whole month.
+// "Email everyone (PDF)". Once the month is as the schedule keeper wants it:
+// each man down for a job is emailed his own, and everyone who has not opted
+// out gets the whole month — both with the month attached as a PDF, open slots
+// and all, so what they print is the schedule as it stands.
 
 router.post('/months/notify', requireApproved, manageOnly, (req, res) => {
   const month = String(req.body?.month || '').trim();
   const rows = assignmentsIn(month).filter(a => a.name.trim());
   if (!rows.length) return res.status(400).json({ success: false, error: `Nobody is down for anything in ${month || 'that month'} yet` });
   const draft = { month, rows: rows.map(({ date, service, job, name }) => ({ date, service, job, name })) };
-  const { queued, unreachable } = notify.schedulePublished({ draft, instanceId: 'roster' });
-  notify.monthlyReport({ draft, instanceId: 'roster' });
+  const attachments = [notify.rosterAttachment({ month, rows: assignmentsIn(month).map(({ date, service, job, name }) => ({ date, service, job, name })) })];
+  const { queued, unreachable } = notify.schedulePublished({ draft, instanceId: 'roster', attachments });
+  notify.monthlyReport({ draft, instanceId: 'roster', attachments });
   mailer.drainOutbox().catch(err => console.error('[mail] drain failed:', err.message));
   actionLog.record(req.user, {
     area: AREA, action: 'update', entity: 'serving schedule', entityId: month,
@@ -411,6 +455,38 @@ router.put('/service-jobs', requireApproved, manageOnly, (req, res) => {
 
 // ─── Slots ────────────────────────────────────────────────────────────────────
 
+const { servingSlotAhead: stillAhead, slotWhen } = notices;
+
+// The schedule keeper changing a slot by hand: whoever is now on it, and
+// whoever was taken off it, hear about it. The monthly schedule itself is
+// announced when it is published (notify.schedulePublished); this is for the
+// changes after that, and for anything filled by hand.
+function tellAboutSlot(before, after, actor) {
+  const slot = after || before;
+  if (!stillAhead(slot) && !(before && stillAhead(before))) return;
+  const notice = notices.servingNotice(slot, actor);
+  const was = (before?.name || '').trim();
+  const now = (after?.name || '').trim();
+  const moved = before && after && was && was === now
+    && (before.date !== after.date || before.service !== after.service || before.job !== after.job || before.month !== after.month);
+
+  if (now && now !== was) notices.servingPutOn(after, now, actor);
+  if (was && was !== now) {
+    notices.servingSchedule([{ name: was }], { ...notice,
+      subject: `You are off ${before.job}: ${slotWhen(before)}`,
+      lines: [after
+        ? `${actor?.name || 'The schedule keeper'} has taken you off ${before.job} on ${slotWhen(before)}${now ? `; ${now} is doing it instead` : ''}.`
+        : `${actor?.name || 'The schedule keeper'} has taken ${before.job} on ${slotWhen(before)} off the schedule, so you are no longer down for it.`],
+    }, `${slot.id}:removed`);
+  }
+  if (moved) {
+    notices.servingSchedule([{ name: now }], { ...notice,
+      subject: `Changed: ${after.job}, now ${slotWhen(after)}`,
+      lines: [`${actor?.name || 'The schedule keeper'} has changed a slot you are down for. It was ${before.job} on ${slotWhen(before)}; it is now ${after.job} on ${slotWhen(after)}.`],
+    }, `${slot.id}:changed`);
+  }
+}
+
 router.post('/assignments', requireApproved, manageOnly, (req, res) => {
   const month   = String(req.body?.month || '').trim();
   const date    = String(req.body?.date || '').trim();
@@ -433,6 +509,7 @@ router.post('/assignments', requireApproved, manageOnly, (req, res) => {
     summary:  `Added ${job} on ${date || month}${name ? ` for ${name}` : ' (nobody yet)'}`,
     after:    row,
   });
+  tellAboutSlot(null, row, req.user);
   res.json({ success: true, assignment: row, warning: awayWarning(row) });
 });
 
@@ -457,6 +534,7 @@ router.patch('/assignments/:id', requireApproved, manageOnly, (req, res) => {
     after,
   });
   if (after.name !== before.name) settleReplacement(after.id, after.name, req.user);
+  tellAboutSlot(before, after, req.user);
   res.json({ success: true, assignment: after, warning: awayWarning(after) });
 });
 
@@ -474,6 +552,7 @@ router.delete('/assignments/:id', requireApproved, manageOnly, (req, res) => {
     before,
   });
   settleReplacement(before.id, '', req.user);
+  tellAboutSlot(before, null, req.user);
   res.json({ success: true });
 });
 
@@ -727,9 +806,21 @@ router.delete('/blackouts/:id', requireApproved, (req, res) => {
 // What the Service Roster page is built from: every member, whether they are
 // down as a man, and what they have said they will volunteer for.
 
+// Whether somebody is rostered for the worship jobs, and why, as the Service
+// Roster shows it (lib/people.js has the rule).
+function participationOf(person) {
+  return {
+    membership:          person.membership || '',
+    override:            person.worship_participant || '',
+    participates:        isWorshipParticipant(person),
+    byDefault:           participatesByDefault(person),
+    reason:              participationReason(person),
+  };
+}
+
 function rosterMembers() {
   const people = db.prepare(`
-    SELECT d.id, d.name, d.gender, d.email,
+    SELECT d.id, d.name, d.gender, d.email, d.membership, d.worship_participant,
            (SELECT COUNT(*) FROM job_assignments j WHERE lower(trim(j.name)) = lower(trim(d.name))) AS assignments
       FROM directory d ORDER BY d.name ASC
   `).all();
@@ -738,8 +829,9 @@ function rosterMembers() {
   const notes       = worship.allNotes();
   const away        = blackouts.byPerson();
 
-  return people.map(p => ({
+  return people.map(({ membership, worship_participant, ...p }) => ({
     ...p,
+    participation: participationOf({ ...p, membership, worship_participant }),
     preferences: preferences.get(p.id) ?? {},
     notes:       notes.get(p.id) ?? '',
     blackouts:   away.get(p.id) ?? [],
@@ -752,7 +844,107 @@ router.get('/members', requireApproved, manageOnly, (req, res) => {
     members: rosterMembers(),
     jobs:    WORSHIP_ROLES,
     levels:  PREFERENCE_LEVELS,
+    memberships: MEMBERSHIPS.filter(Boolean),
+    overrides:   PARTICIPATION_OVERRIDES.filter(Boolean),
   });
+});
+
+// ─── PUT /api/serving/members/:id/participation  { membership?, override? } ──
+// Whether a person is rostered for the worship jobs. By default that is a man
+// who is a baptized member; the keeper records the membership, and can say
+// "always" or "never" for one person when the default is wrong for them. Kept
+// here, with the roster, rather than on the directory, because it is the
+// schedule keeper's to decide and nobody else's to see.
+
+const MEMBERSHIP_WORDS = { member: 'a baptized member', 'not-member': 'not a member', '': 'membership not recorded' };
+
+// ─── PUT /api/serving/members/participation  { ids, membership } ─────────────
+// The same record for several people at once, for the keeper working down the
+// list of men whose membership nobody has recorded yet. Only the membership:
+// "always" or "never" is a decision about one person, so it stays on the
+// one-person form below. One entry in the action history names everybody.
+
+router.put('/members/participation', requireApproved, manageOnly, (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger))];
+  if (!ids.length) return res.status(400).json({ success: false, error: 'Choose at least one person' });
+  if (ids.length > 500) return res.status(400).json({ success: false, error: 'Choose 500 people or fewer at a time' });
+
+  const membership = String(req.body?.membership ?? '').trim().toLowerCase();
+  if (req.body?.membership === undefined || !isMembership(membership)) {
+    return res.status(400).json({ success: false, error: `Membership must be one of: ${MEMBERSHIPS.filter(Boolean).join(', ')}, or blank` });
+  }
+
+  const read = db.prepare('SELECT id, name, gender, membership, worship_participant FROM directory WHERE id = ?');
+  const people = ids.map(id => read.get(id));
+  if (people.some(p => !p)) return res.status(404).json({ success: false, error: 'Somebody chosen is no longer in the directory' });
+
+  const changed = people.filter(p => (p.membership || '') !== membership);
+  const set = db.prepare('UPDATE directory SET membership = ? WHERE id = ?');
+  db.transaction(() => { for (const p of changed) set.run(membership, p.id); })();
+
+  if (changed.length) {
+    const names = changed.map(p => p.name);
+    actionLog.record(req.user, {
+      area:     AREA,
+      action:   'update',
+      entity:   'worship participation',
+      summary:  `Recorded ${names.length === 1 ? names[0] : `${names.length} people`} as ${MEMBERSHIP_WORDS[membership]} for the worship jobs`
+              + (names.length > 1 ? `: ${names.join(', ')}` : ''),
+      details:  { membership, ids: changed.map(p => p.id) },
+    });
+  }
+
+  res.json({
+    success: true,
+    changed: changed.length,
+    members: people.map(p => ({ id: p.id, name: p.name, participation: participationOf({ ...p, membership }) })),
+  });
+});
+const OVERRIDE_WORDS   = { yes: 'always rostered', no: 'never rostered', '': 'following the default' };
+
+router.put('/members/:id/participation', requireApproved, manageOnly, (req, res) => {
+  const person = db.prepare('SELECT id, name, gender, membership, worship_participant FROM directory WHERE id = ?').get(req.params.id);
+  if (!person) return res.status(404).json({ success: false, error: 'No such member' });
+
+  const body = req.body || {};
+  const next = { membership: person.membership || '', worship_participant: person.worship_participant || '' };
+  if (body.membership !== undefined) {
+    const value = String(body.membership ?? '').trim().toLowerCase();
+    if (!isMembership(value)) {
+      return res.status(400).json({ success: false, error: `Membership must be one of: ${MEMBERSHIPS.filter(Boolean).join(', ')}, or blank` });
+    }
+    next.membership = value;
+  }
+  if (body.override !== undefined) {
+    const value = String(body.override ?? '').trim().toLowerCase();
+    if (!isParticipationOverride(value)) {
+      return res.status(400).json({ success: false, error: `Override must be one of: ${PARTICIPATION_OVERRIDES.filter(Boolean).join(', ')}, or blank` });
+    }
+    next.worship_participant = value;
+  }
+
+  const changes = [];
+  if (next.membership !== (person.membership || '')) changes.push(MEMBERSHIP_WORDS[next.membership]);
+  if (next.worship_participant !== (person.worship_participant || '')) changes.push(OVERRIDE_WORDS[next.worship_participant]);
+
+  if (changes.length) {
+    db.prepare('UPDATE directory SET membership = ?, worship_participant = ? WHERE id = ?')
+      .run(next.membership, next.worship_participant, person.id);
+  }
+
+  const after = { ...person, ...next };
+  actionLog.record(req.user, {
+    area:     AREA,
+    action:   'update',
+    entity:   'worship participation',
+    entityId: person.id,
+    summary:  changes.length
+      ? `Recorded ${person.name} as ${changes.join(' and ')} for the worship jobs`
+      : `Reviewed whether ${person.name} is rostered for the worship jobs — nothing changed`,
+    details:  { before: participationOf(person), after: participationOf(after) },
+  });
+
+  res.json({ success: true, member: { id: person.id, name: person.name, participation: participationOf(after) } });
 });
 
 // A man tells the portal himself on My Household & Preferences — but plenty of

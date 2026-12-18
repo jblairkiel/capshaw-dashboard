@@ -16,6 +16,9 @@ const {
 const { EDITABLE_FIELDS } = require('../lib/people');
 const { rateLimit } = require('../middleware/rateLimit');
 const accountMail = require('../mail/accounts');
+const notices = require('../mail/notices');
+const displayPrefs = require('../lib/displayPrefs');
+const oidcProviders = require('../lib/oidcProviders');
 
 const isProd     = process.env.NODE_ENV === 'production';
 const CLIENT_URL = isProd ? 'https://capshaw.jblairkiel.com' : 'http://localhost:5173';
@@ -163,6 +166,12 @@ function requestLink(account, provider, profileId, { email, photo, isAdmin }) {
 // addresses). Such an address is never used to find an existing account, since
 // anybody could have typed it.
 function upsertUser(provider, profileId, email, name, photo, { emailVerified = true } = {}) {
+  // An address the provider will not vouch for belongs to nobody as far as
+  // this portal is concerned: it is not kept, matched to the directory or to
+  // an account, or allowed to make anybody the owner. The account is asked to
+  // add and confirm an address of its own instead, like a Facebook account
+  // that came without one.
+  if (!emailVerified) email = null;
   const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
   const isAdmin = email && adminEmail && email.toLowerCase() === adminEmail;
 
@@ -180,14 +189,15 @@ function upsertUser(provider, profileId, email, name, photo, { emailVerified = t
       return refuse(identity.status === 'declined' ? 'link_declined' : 'link_pending');
     }
 
-    const sameAddress = email && emailVerified && anyAccountFor(normalizeEmail(email));
+    const sameAddress = email && anyAccountFor(normalizeEmail(email));
     if (sameAddress) return requestLink(sameAddress, provider, profileId, { email, photo, isAdmin });
   }
 
   if (existing) {
+    // Apple sends a name only the first time, so no name keeps the one on file.
     db.prepare(
       'UPDATE users SET email=?, name=?, photo=?, last_login=datetime(\'now\') WHERE id=?'
-    ).run(email || existing.email, name, photo || existing.photo, existing.id);
+    ).run(email || existing.email, name || existing.name, photo || existing.photo, existing.id);
     // Promote to admin if matched and not already
     if (isAdmin && existing.role !== 'admin') {
       db.prepare('UPDATE users SET role=\'admin\' WHERE id=?').run(existing.id);
@@ -204,7 +214,7 @@ function upsertUser(provider, profileId, email, name, photo, { emailVerified = t
   const role = isAdmin ? 'admin' : 'pending';
   const { lastInsertRowid: id } = db.prepare(
     'INSERT INTO users (provider, provider_id, email, name, photo, role, directory_id, last_login) VALUES (?,?,?,?,?,?,?,datetime(\'now\'))'
-  ).run(provider, profileId, email || null, name, photo || null, role, findPersonByEmail(email));
+  ).run(provider, profileId, email || null, name || 'New member', photo || null, role, findPersonByEmail(email));
   const created = db.prepare('SELECT * FROM users WHERE id=?').get(id);
   // Google or Facebook has already vouched for the address, so there is
   // something for an admin to decide straight away.
@@ -219,6 +229,8 @@ function upsertUser(provider, profileId, email, name, photo, { emailVerified = t
 const PROVIDERS = [
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && 'google',
   process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET && 'facebook',
+  // Yahoo, Microsoft and Apple (lib/oidcProviders.js) are added below, once
+  // their strategies have been built.
 ].filter(Boolean);
 
 // Google says whether the address on a profile has been confirmed; Facebook
@@ -277,6 +289,36 @@ if (PROVIDERS.includes('facebook')) {
       }
     }
   ));
+}
+
+// ─── Yahoo, Microsoft and Apple ───────────────────────────────────────────────────────
+//
+// Built in lib/oidcProviders.js, each only when all of its credentials are
+// set. They land in the same upsertUser as Google and Facebook, so an account
+// is found, joined or held for an admin in exactly the same way.
+
+for (const provider of oidcProviders.configured()) {
+  let identify;
+  const built = oidcProviders.build(provider, {
+    serverUrl: SERVER_URL,
+    secure: isProd,
+    verify: (req, accessToken, refreshToken, params, profile, done) => {
+      try {
+        const who  = identify({ params, profile, req });
+        const user = upsertUser(provider, who.id, who.email, who.name, who.photo, {
+          emailVerified: who.emailVerified,
+        });
+        if (user.refusal) return done(null, false, { code: user.refusal, message: user.message });
+        done(null, user);
+      } catch (err) {
+        done(err);
+      }
+    },
+  });
+  if (!built) continue;
+  identify = built.identify;
+  passport.use(built.strategy);
+  PROVIDERS.push(provider);
 }
 
 // ─── Email + password accounts ────────────────────────────────────────────────
@@ -371,7 +413,14 @@ function publicUser(user) {
   const { id, name, email, photo, role, provider, created_at, last_login, directory_id } = user;
   // `areas` is what the client shows Add/Edit buttons from. The server checks
   // it again on every write — this is only what the screen is allowed to offer.
-  return { id, name, email, photo, role, provider, created_at, last_login, directory_id, areas: effectiveAreas(user) };
+  return {
+    id, name, email, photo, role, provider, created_at, last_login, directory_id, areas: effectiveAreas(user),
+    // An address they asked to add, still waiting on its confirmation link.
+    pending_email: user.pending_email || '',
+    // Text size, theme and motion, so every device they sign in on looks the
+    // way they chose (lib/displayPrefs.js).
+    display_prefs: displayPrefs.read(user.display_prefs),
+  };
 }
 
 // Issues a fresh confirmation token, stores only its digest, and mails the
@@ -474,7 +523,7 @@ router.get('/verify-email', (req, res) => {
 
   const user = db.prepare(`
     SELECT * FROM users
-     WHERE provider = 'local' AND email_verify_hash <> '' AND email_verify_hash = ?
+     WHERE email_verify_hash <> '' AND email_verify_hash = ?
   `).get(hashToken(token));
 
   if (!user) {
@@ -485,6 +534,8 @@ router.get('/verify-email', (req, res) => {
 
   const expired = db.prepare("SELECT datetime('now') > ? AS expired").get(user.email_verify_expires_at).expired;
   if (expired) return back('verify_error=expired');
+
+  if (user.provider !== 'local') return addConfirmedAddress(user, back);
 
   // On a brand-new install the owner has no one to approve them, so the
   // address named by ADMIN_EMAIL is let straight in — exactly as it is on the
@@ -527,6 +578,86 @@ router.post('/resend-verification', limitResend, (req, res) => {
 
   res.json({ success: true, message: CHECK_YOUR_EMAIL });
 });
+
+// ─── Adding an address to a Google or Facebook account ────────────────────────
+//
+// Facebook gives no email address for somebody who joined it with a phone
+// number, or who declined to share it. Such an account cannot be matched to the
+// directory or told when it is approved, so the waiting page asks for one. It
+// only becomes the account's address once its owner opens the link we mail to
+// it — the same confirmation an email-and-password account goes through.
+
+const ADDRESS_LINK_SENT = email =>
+  `We have sent a link to ${email}. Open it to add the address to your account.`;
+
+router.post('/add-email', requireAuth, limitResend, (req, res) => {
+  const user  = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  const email = normalizeEmail(req.body?.email);
+
+  // The address has to be the member's own, so an admin viewing the portal as
+  // them cannot add one on their behalf.
+  if (req.impersonator) {
+    return res.status(403).json({ success: false, error: 'Only they can add an email address to their account.' });
+  }
+  if (user.provider === 'local' || user.email) {
+    return res.status(400).json({ success: false, error: 'Your account already has an email address.' });
+  }
+  if (!isEmailAddress(email)) {
+    return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+  }
+  // Asking again for the same address within a couple of minutes changes
+  // nothing, so the button cannot be used to fill somebody's mailbox.
+  if (email === user.pending_email && sentTooRecently(user)) {
+    return res.json({ success: true, pending_email: email, message: ADDRESS_LINK_SENT(email) });
+  }
+
+  // An address another account already has is never added to this one. Its
+  // owner alone is told, so the answer here is the same either way and the form
+  // cannot be used to find out who has an account.
+  const other = anyAccountFor(email);
+  if (other && other.id !== user.id) {
+    accountMail.addressAlreadyInUse({ email, name: other.name, provider: other.provider, via: user.provider });
+  } else {
+    const { token, hash } = createToken();
+    db.prepare(`
+      UPDATE users
+         SET pending_email = ?,
+             email_verify_hash = ?,
+             email_verify_expires_at = datetime('now', ?),
+             email_verify_sent_at = datetime('now')
+       WHERE id = ?
+    `).run(email, hash, `+${VERIFY_TTL_HOURS} hours`, user.id);
+    accountMail.confirmAddedAddress({ name: user.name, email, token, via: user.provider });
+  }
+  res.json({ success: true, pending_email: email, message: ADDRESS_LINK_SENT(email) });
+});
+
+// The link in that email, opened: the address becomes the account's own, and
+// the account is matched to the directory by it if it is not linked already.
+// Somebody else may have taken the address since the link was sent, in which
+// case nothing is added.
+function addConfirmedAddress(user, back) {
+  const email = user.pending_email;
+  const other = email && anyAccountFor(email);
+  if (!email || (other && other.id !== user.id)) {
+    db.prepare(`
+      UPDATE users SET pending_email = '', email_verify_hash = '', email_verify_expires_at = NULL WHERE id = ?
+    `).run(user.id);
+    return back(email ? 'verify_error=taken' : 'verify_error=invalid');
+  }
+
+  db.prepare(`
+    UPDATE users
+       SET email = ?,
+           pending_email = '',
+           email_verified_at = datetime('now'),
+           email_verify_hash = '',
+           email_verify_expires_at = NULL,
+           directory_id = coalesce(directory_id, ?)
+     WHERE id = ?
+  `).run(email, findPersonByEmail(email), user.id);
+  return back('verified=added');
+}
 
 // ─── POST /forgot-password ────────────────────────────────────────────────────
 //
@@ -700,55 +831,71 @@ function authErrorFor(provider, info) {
 const ifConfigured = provider => (req, res, next) =>
   PROVIDERS.includes(provider) ? next() : res.redirect(`${CLIENT_URL}/?auth_error=${provider}`);
 
+const PROVIDER_LABEL_FOR_LOG = {
+  google: 'Google', facebook: 'Facebook', yahoo: 'Yahoo', microsoft: 'Microsoft', apple: 'Apple',
+};
+
+// What every provider's callback does with the outcome of its exchange: sign
+// in, or go back to the sign-in page saying why not.
+const finishSignIn = provider => (req, res, next) => {
+  const label = PROVIDER_LABEL_FOR_LOG[provider];
+  passport.authenticate(provider, (err, user, info) => {
+    if (err) {
+      console.error(`[auth] ${label} error:`, err.message);
+      return res.redirect(`${CLIENT_URL}/?auth_error=${provider}`);
+    }
+    if (!user) {
+      console.log(`[auth] ${label}: no user —`, info?.message ?? 'unknown reason');
+      return res.redirect(`${CLIENT_URL}/?auth_error=${authErrorFor(provider, info)}`);
+    }
+    req.logIn(user, loginErr => {
+      if (loginErr) {
+        console.error(`[auth] ${label} session error:`, loginErr.message);
+        return res.redirect(`${CLIENT_URL}/?auth_error=${provider}`);
+      }
+      console.log(`[auth] ${label} login OK — user`, user.id, user.role);
+      res.redirect(CLIENT_URL);
+    });
+  })(req, res, next);
+};
+
 router.get('/google', ifConfigured('google'),
   passport.authenticate('google', { scope: ['profile', 'email'] })
 );
+router.get('/google/callback', ifConfigured('google'), finishSignIn('google'));
 
-router.get('/google/callback', ifConfigured('google'), (req, res, next) => {
-  passport.authenticate('google', (err, user, info) => {
-    if (err) {
-      console.error('[auth] Google error:', err.message);
-      return res.redirect(`${CLIENT_URL}/?auth_error=google`);
-    }
-    if (!user) {
-      console.log('[auth] Google: no user —', info?.message ?? 'unknown reason');
-      return res.redirect(`${CLIENT_URL}/?auth_error=${authErrorFor('google', info)}`);
-    }
-    req.logIn(user, loginErr => {
-      if (loginErr) {
-        console.error('[auth] Google session error:', loginErr.message);
-        return res.redirect(`${CLIENT_URL}/?auth_error=google`);
-      }
-      console.log('[auth] Google login OK — user', user.id, user.role);
-      res.redirect(CLIENT_URL);
-    });
-  })(req, res, next);
-});
-
+// `rerequest` asks again for the email permission if somebody declined it last
+// time; without an address their account cannot be matched to the directory.
 router.get('/facebook', ifConfigured('facebook'),
-  passport.authenticate('facebook', { scope: ['email'] })
+  passport.authenticate('facebook', { scope: ['email'], authType: 'rerequest' })
 );
+router.get('/facebook/callback', ifConfigured('facebook'), finishSignIn('facebook'));
 
-router.get('/facebook/callback', ifConfigured('facebook'), (req, res, next) => {
-  passport.authenticate('facebook', (err, user, info) => {
-    if (err) {
-      console.error('[auth] Facebook error:', err.message);
-      return res.redirect(`${CLIENT_URL}/?auth_error=facebook`);
-    }
-    if (!user) {
-      console.log('[auth] Facebook: no user —', info?.message ?? 'unknown reason');
-      return res.redirect(`${CLIENT_URL}/?auth_error=${authErrorFor('facebook', info)}`);
-    }
-    req.logIn(user, loginErr => {
-      if (loginErr) {
-        console.error('[auth] Facebook session error:', loginErr.message);
-        return res.redirect(`${CLIENT_URL}/?auth_error=facebook`);
-      }
-      console.log('[auth] Facebook login OK — user', user.id, user.role);
-      res.redirect(CLIENT_URL);
-    });
-  })(req, res, next);
-});
+router.get('/yahoo', ifConfigured('yahoo'), passport.authenticate('yahoo'));
+router.get('/yahoo/callback', ifConfigured('yahoo'), finishSignIn('yahoo'));
+
+router.get('/microsoft', ifConfigured('microsoft'), passport.authenticate('microsoft'));
+router.get('/microsoft/callback', ifConfigured('microsoft'), finishSignIn('microsoft'));
+
+// Apple answers with a form POST from appleid.apple.com (app.js lets that one
+// origin through for this one path; the state cookie is what proves the
+// sign-in started here). Somebody who cancels on Apple's page is posted back
+// with an error and no code. passport-oauth2 only looks for an error in the
+// query string, and without a code it would send them straight back to Apple,
+// so that case is answered here.
+const appleForm = express.urlencoded({ extended: false, limit: '16kb' });
+
+router.get('/apple', ifConfigured('apple'), passport.authenticate('apple'));
+router.post('/apple/callback', ifConfigured('apple'), appleForm, (req, res, next) => {
+  if (req.body?.error === 'user_cancelled_authorize') return res.redirect(CLIENT_URL);
+  if (req.body?.error || !req.body?.code) {
+    console.log('[auth] Apple: no code —', req.body?.error || 'nothing posted');
+    return res.redirect(`${CLIENT_URL}/?auth_error=apple`);
+  }
+  next();
+}, finishSignIn('apple'));
+// A GET here is a bookmark or a stray link, never Apple itself.
+router.get('/apple/callback', (req, res) => res.redirect(`${CLIENT_URL}/?auth_error=apple`));
 
 router.get('/me', (req, res) => {
   if (!req.user) return res.status(401).json({ success: false });
@@ -1110,6 +1257,24 @@ router.patch('/users/:id/areas', requireAuth, requireAdmin, (req, res) => {
       ].filter(Boolean).join('; '),
       details:  { added, removed, areas: after },
     });
+    // What they now look after is what the church will be counting on them
+    // for; what was taken away, they should not go on doing.
+    const describe = id => {
+      const area = AREAS.find(a => a.id === id);
+      return area ? `${area.label} (${area.page}) — ${area.description}` : areaLabel(id);
+    };
+    notices.areas([{ userId: target.id }], {
+      kind: 'areas-changed', page: 'how-it-works', params: {}, actor: req.user,
+      subject: added.length
+        ? `You now look after ${added.map(areaLabel).join(', ')} on the member portal`
+        : `You no longer look after ${removed.map(areaLabel).join(', ')} on the member portal`,
+      lines: [
+        ...(added.length ? [`${req.user.name} has asked you to look after:`, '', ...added.map(a => `  • ${describe(a)}`), '',
+          'You will see the buttons for it on those pages (and under Church Office, where it has a page there). How It Works explains each one.'] : []),
+        ...(removed.length ? [`${added.length ? '\n' : ''}${req.user.name} has taken ${removed.map(areaLabel).join(', ')} off your account, so you no longer need to look after ${removed.length === 1 ? 'it' : 'them'}.`] : []),
+      ],
+      why: 'an admin changed what you look after on the member portal',
+    }, `${target.id}:changed`);
   }
 
   res.json({ success: true, user: userRow(target.id) });
@@ -1152,7 +1317,10 @@ router.patch('/users/:id/directory', requireAuth, requireAdmin, (req, res) => {
 // a decision for somebody other than the account holder: an admin can decline
 // a request on their own account, but never approve one.
 
-const PROVIDER_LABEL = { google: 'Google', facebook: 'Facebook', local: 'email and password' };
+const PROVIDER_LABEL = {
+  google: 'Google', facebook: 'Facebook', yahoo: 'Yahoo', microsoft: 'Microsoft', apple: 'Apple',
+  local: 'email and password',
+};
 
 function linkRequestRow(id) {
   return db.prepare(`

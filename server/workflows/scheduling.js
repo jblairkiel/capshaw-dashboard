@@ -26,12 +26,19 @@ const MONTHS = [
 // set; the other services are lighter, which matches how these rosters are
 // usually built. Every service ends with a closing prayer.
 const SERVICE_ROLES = {
-  'Sunday Worship':  ['Song Leader', 'Opening Prayer', 'Scripture Reading', 'Communion', 'Communion Assist', 'Communion Assist', 'Speaker', 'Announcements', 'Closing Prayer', 'Usher'],
+  'Sunday Worship':  ['Song Leader', 'Opening Prayer', 'Scripture Reading', 'Communion', ...Array(6).fill('Communion Assist'), 'Speaker', 'Announcements', 'Closing Prayer', 'Usher'],
   'Sunday Evening':  ['Song Leader', 'Opening Prayer', 'Closing Prayer'],
   'Wednesday':       ['Song Leader', 'Opening Prayer', 'Closing Prayer'],
 };
 
 const SERVICES = Object.keys(SERVICE_ROLES);
+
+// Where a service sits among one day's services: Sunday morning, Sunday
+// evening, Wednesday, then anything else (a gospel meeting).
+function serviceRank(service) {
+  const i = SERVICES.findIndex(s => s.toLowerCase() === String(service || '').trim().toLowerCase());
+  return i < 0 ? SERVICES.length : i;
+}
 
 function parseMonth(label) {
   const match = String(label || '').trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
@@ -208,6 +215,6 @@ function assignmentsFor(draft, name) {
 }
 
 module.exports = {
-  MONTHS, SERVICES, SERVICE_ROLES,
+  MONTHS, SERVICES, SERVICE_ROLES, serviceRank,
   parseMonth, datesFor, servicesIn, generateSchedule, asPreview, assignmentsFor,
 };

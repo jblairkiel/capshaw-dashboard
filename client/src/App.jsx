@@ -17,11 +17,12 @@ import UpcomingServiceView from './components/UpcomingServiceView';
 import DatabaseAdminView from './components/DatabaseAdminView';
 import DirectoryView from './components/DirectoryView';
 import MyProfileView from './components/MyProfileView';
+import { applyDisplay } from './lib/displayPrefs';
 import MobileNav from './components/MobileNav';
 import InboxView from './components/InboxView';
 import MailGroupsView from './components/MailGroupsView';
 import EmailsView from './components/EmailsView';
-import RecordKeepingView from './components/RecordKeepingView';
+import ReportsPage from './components/reports/ReportsPage';
 import ServiceRosterView from './components/ServiceRosterView';
 import ActionHistoryView from './components/ActionHistoryView';
 import WeeklyBulletinView from './components/WeeklyBulletinView';
@@ -35,8 +36,12 @@ import ContributionsView from './components/ContributionsView';
 import MemberAttendanceView from './components/MemberAttendanceView';
 import MailDeliveryView from './components/MailDeliveryView';
 import CommunionPrepView from './components/CommunionPrepView';
+import RotationsView from './components/RotationsView';
 import SignupsView from './components/SignupsView';
-import { hasWriteAccess, isAdmin, hasArea } from './lib/roles';
+import MyWeekView from './components/MyWeekView';
+import WelcomeTour from './components/WelcomeTour';
+import TourReportView from './components/TourReportView';
+import { isAdmin, hasArea } from './lib/roles';
 
 const API = '/api/members';
 
@@ -66,8 +71,10 @@ const BASE_GROUPS = [
     items: [
       { id: 'announcements', label: 'Announcements' },
       { id: 'calendar',      label: 'Church Calendar' },
+      { id: 'directory',     label: 'Member Directory' },
       { id: 'groups',        label: 'Church Groups' },
       { id: 'signups',       label: 'Sign-Ups' },
+      { id: 'rotations',     label: 'Rotations' },
       { id: 'visitors',      label: 'Guests' },
       { id: 'anniversaries', label: 'Birthdays & Anniversaries' },
       { id: 'leadership',    label: 'Elders & Deacons' },
@@ -90,6 +97,7 @@ const PROFILE_GROUP = {
   id: 'me',
   label: 'My Church',
   items: [
+    { id: 'my-week',       label: 'My Week' },
     { id: 'profile',       label: 'My Household & Preferences' },
     { id: 'inbox',         label: 'My Inbox' },
     { id: 'how-it-works',  label: 'How It Works' },
@@ -101,10 +109,12 @@ const PROFILE_GROUP = {
 // member sees the pages for the areas they hold and nothing else. The server
 // checks the same thing on every request — this only decides what is worth
 // showing.
+// Reports & Record Keeping is for whoever keeps the records or receives a weekly report.
+const REPORT_AREAS = ['records', 'summary-report', 'analytical-report'];
+
 const OFFICE_ITEMS = [
-  { id: 'directory',         label: 'Member Directory',  when: user => hasArea(user, 'directory') },
   { id: 'member-attendance', label: 'Member Attendance', when: user => hasArea(user, 'member-attendance') },
-  { id: 'record-keeping',    label: 'Record Keeping',    when: user => hasArea(user, 'records') },
+  { id: 'record-keeping',    label: 'Reports & Record Keeping', when: user => REPORT_AREAS.some(a => hasArea(user, a)) },
   { id: 'bulletin',          label: 'Weekly Newsletter', when: user => hasArea(user, 'bulletin') },
   { id: 'mail-groups',       label: 'Email Groups',      when: user => hasArea(user, 'mail-groups') },
   { id: 'emails',            label: 'Emails',            when: user => hasArea(user, 'mail-groups') },
@@ -119,6 +129,7 @@ const ADMIN_ITEMS = [
   { id: 'database',       label: 'Church Records' },
   { id: 'action-history', label: 'Action History' },
   { id: 'bug-reports',    label: 'Bug Reports' },
+  { id: 'tour-report',    label: 'Welcome Tour' },
 ];
 
 function officeGroupsFor(user) {
@@ -154,7 +165,16 @@ const ALL_TAB_IDS = new Set([
   ...ADMIN_ITEMS.map(i => i.id),
 ]);
 
-// A generated email points here with ?page=&group=&event=&workflow=&plan=&tab=&date=&service= (see
+// Whether this person may open a page: an office page needs its area, an
+// admin page needs an admin, and everything else is open to anyone signed in.
+function canOpenPage(user, page) {
+  const office = OFFICE_ITEMS.find(i => i.id === page);
+  if (office) return office.when(user);
+  if (ADMIN_ITEMS.some(i => i.id === page)) return isAdmin(user);
+  return true;
+}
+
+// A generated email points here with ?page=&group=&event=&workflow=&plan=&guest=&game=&tab=&date=&service= (see
 // server/mail/notify.js). Read once on load and then the URL is stripped, so
 // a later remount — impersonation starting or stopping, say — does not jump
 // the person back to the same link a second time.
@@ -178,6 +198,12 @@ function deepLinkFromUrl() {
     planId:     toId(params.get('plan')),
     // A sign-up list's permanent link.
     list:       toId(params.get('list')),
+    // A Bible Jeopardy game's permanent link.
+    gameId:     toId(params.get('game')),
+    // A guest's permanent link (the guests email links to each one).
+    guestId:    toId(params.get('guest')),
+    // A rotation (the "you are next up" email links here).
+    rotation:   toId(params.get('rotation')),
     // A service by its day and name (the song leader's reminder links here).
     // Only a real date and a short name are kept; the page looks the service
     // up, so anything else simply finds nothing.
@@ -198,7 +224,7 @@ const STANDALONE_TABS = new Set([
   'directory', 'profile', 'inbox', 'mail-groups', 'emails', 'record-keeping', 'livestreams',
   'visitors', 'leadership', 'action-history','service-roster', 'bulletin',
   'groups', 'bug-reports', 'how-it-works', 'member-match', 'contributions', 'member-attendance', 'mail-delivery',
-  'communion-prep', 'signups',
+  'communion-prep', 'signups', 'rotations', 'my-week', 'tour-report',
 ]);
 
 // ─── Nav dropdown ──────────────────────────────────────────────────────────────
@@ -265,12 +291,16 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
   // clicking anywhere else in the nav after landing must behave exactly like
   // it always has.
   const [deepLink] = useState(deepLinkFromUrl);
-  const [activeTab,   setActiveTab]   = useState(deepLink?.page || 'upcoming');
+  // Everyone lands on their own week; a link from an email still lands where it
+  // points, unless it points at a page this person cannot use.
+  const [activeTab,   setActiveTab]   = useState(() => (deepLink && canOpenPage(user, deepLink.page) ? deepLink.page : 'my-week'));
   const [upcomingTab, setUpcomingTab] = useState(deepLink?.page === 'upcoming' && deepLink.tab || 'order');
   const [rosterTab,   setRosterTab]   = useState(deepLink?.page === 'service-roster' && deepLink.tab || 'scheduled');
   // Which sign-up the Sign-Ups page opens on: its permanent link, or one
   // clicked on the calendar. Moving between pages any other way clears it.
   const [signupFocus, setSignupFocus] = useState(deepLink?.page === 'signups' ? deepLink.list : null);
+  // Likewise the rotation the Rotations page opens on: its permanent link.
+  const [rotationFocus, setRotationFocus] = useState(deepLink?.page === 'rotations' ? deepLink.rotation : null);
   // Every way of moving between pages goes through here, so a page that became
   // a tab ("songs", "order") still arrives where it should.
   const goTo = useCallback(id => {
@@ -279,13 +309,34 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
     if (alias?.page === 'service-roster') setRosterTab(alias.tab);
     setActiveTab(alias ? alias.page : id);
     setSignupFocus(null);
+    setRotationFocus(null);
   }, []);
   const openSignup = useCallback(id => { setActiveTab('signups'); setSignupFocus(id); }, []);
+  // My Week opens the page a row came from, on that sign-up or rotation when it has one.
+  const openFromWeek = useCallback(({ page, list, rotation }) => {
+    goTo(page);
+    if (list) setSignupFocus(list);
+    if (rotation) setRotationFocus(rotation);
+  }, [goTo]);
   const [siteData,    setSiteData]    = useState(null);
+  // The welcome tour, when somebody asks to take it from the menu or How It Works.
+  const [tourRequest, setTourRequest] = useState(null);
+  const takeTour = useCallback(source => setTourRequest({ source, at: Date.now() }), []);
+
+  // Which pages members open, counted for the weekly reports. Never waited
+  // on, and an admin viewing as somebody else is not counted as them.
+  useEffect(() => {
+    if (!user || user.role === 'pending' || impersonatedBy) return;
+    fetch('/api/usage/page', {
+      method: 'POST', credentials: 'include', keepalive: true,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: activeTab }),
+    }).catch(() => {});
+  }, [activeTab, user, impersonatedBy]);
 
   useEffect(() => {
-    // The sign-ups page keeps its own permanent link in the address bar.
-    if (deepLink && deepLink.page !== 'signups') window.history.replaceState(null, '', window.location.pathname);
+    // The sign-ups and rotations pages keep their own permanent links in the
+    // address bar.
+    if (deepLink && !['signups', 'rotations'].includes(deepLink.page)) window.history.replaceState(null, '', window.location.pathname);
   }, [deepLink]);
   const [updating,    setUpdating]    = useState(false);
   const [updateError,    setUpdateError]    = useState('');
@@ -319,7 +370,6 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
     }
   }, []);
 
-  const canWrite = hasWriteAccess(user);
   const admin    = isAdmin(user);
   const GROUPS = [
     ...BASE_GROUPS,
@@ -342,11 +392,11 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {/* The bell opens whatever it mentions, which is why the header needs
           to be able to change the tab. */}
-      <Header user={user} onLogout={onLogout} onGoToPage={goTo} />
+      <Header user={user} onLogout={onLogout} onGoToPage={goTo} onTakeTour={() => takeTour('menu')} />
 
       {/* Nav */}
       <div className="bg-church-navy shadow-md sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto flex items-center">
+        <div className="max-w-6xl mx-auto flex items-center" data-tour="nav">
           {/* Phones and upright tablets: one folder menu. From 1024px, with room for every menu beside Refresh: the full dropdown row. */}
           <div className="flex lg:hidden flex-1 min-w-0">
             <MobileNav groups={GROUPS} activeTab={activeTab} onSelect={goTo} />
@@ -369,7 +419,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
                 Updated {lastUpdated}
               </span>
             )}
-            {canWrite && (
+            {admin && (
               <button
                 onClick={handleUpdate}
                 disabled={updating}
@@ -425,11 +475,11 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
             </svg>
             <h2 className="text-lg font-semibold text-church-navy mb-2">Nothing here yet</h2>
             <p className="text-gray-500 text-sm mb-4">
-              {canWrite
+              {admin
                 ? <>Choose <strong>Refresh</strong> to pull the latest from capshawchurch.org.</>
                 : <>This page fills in once the church office refreshes it from capshawchurch.org.</>}
             </p>
-            {canWrite && (
+            {admin && (
               <button onClick={handleUpdate} className="btn-primary">Refresh from capshawchurch.org</button>
             )}
           </div>
@@ -448,14 +498,19 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
 
       {/* Standalone tabs (no scraped data needed) */}
+      {!updating && activeTab === 'my-week' && (
+        <main className="w-full max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
+          <MyWeekView onOpen={openFromWeek} />
+        </main>
+      )}
       {!updating && activeTab === 'upcoming' && (
         <main className="w-full max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           <UpcomingServiceView user={user} tab={upcomingTab} onTabChange={setUpcomingTab} initialPlanId={deepLink?.planId} initialSelection={deepLink?.service} />
         </main>
       )}
       {!updating && activeTab === 'bible-class' && (
-        <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
-          <BibleClassView user={user} />
+        <main className="w-full max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
+          <BibleClassView user={user} initialGameId={deepLink?.page === 'bible-class' ? deepLink.gameId : null} />
         </main>
       )}
       {!updating && activeTab === 'announcements' && (
@@ -483,6 +538,12 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           <CommunionPrepView initialYear={deepLink?.page === 'communion-prep' ? deepLink.year : null} />
         </main>
       )}
+      {!updating && activeTab === 'rotations' && (
+        <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
+          <RotationsView key={rotationFocus || 'index'} initialRotationId={rotationFocus} />
+        </main>
+      )}
+
       {!updating && activeTab === 'signups' && (
         <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           <SignupsView key={signupFocus || 'index'} initialListId={signupFocus} />
@@ -495,7 +556,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {!updating && activeTab === 'visitors' && (
         <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
-          <VisitorTracker user={user} />
+          <VisitorTracker user={user} initialGuestId={deepLink?.page === 'visitors' ? deepLink.guestId : null} />
         </main>
       )}
       {!updating && activeTab === 'leadership' && (
@@ -536,7 +597,12 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {!updating && activeTab === 'how-it-works' && user && (
         <main className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
-          <HowItWorksView />
+          <HowItWorksView onTakeTour={() => takeTour('how-it-works')} />
+        </main>
+      )}
+      {!updating && activeTab === 'tour-report' && admin && (
+        <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
+          <TourReportView />
         </main>
       )}
       {!updating && activeTab === 'mail-delivery' && admin && (
@@ -564,9 +630,9 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           <EmailsView />
         </main>
       )}
-      {!updating && activeTab === 'record-keeping' && hasArea(user, 'records') && (
+      {!updating && activeTab === 'record-keeping' && REPORT_AREAS.some(a => hasArea(user, a)) && (
         <main className="max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
-          <RecordKeepingView onGoToPage={goTo} />
+          <ReportsPage user={user} onGoToPage={goTo} initialTab={deepLink?.page === 'record-keeping' ? deepLink.tab : null} />
         </main>
       )}
       {!updating && activeTab === 'member-attendance' && hasArea(user, 'member-attendance') && (
@@ -574,9 +640,13 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           <MemberAttendanceView />
         </main>
       )}
-      {!updating && activeTab === 'directory' && hasArea(user, 'directory') && (
-        <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
-          <DirectoryView />
+      {/* Every member may look people up; whoever holds the Member Directory
+          area (and admins) may also add, edit and remove them. */}
+      {/* The Member Map marks itself data-wide-page, so it gets more of a wide
+          window than the rest of the directory does. */}
+      {!updating && activeTab === 'directory' && (
+        <main className="w-full max-w-7xl has-[[data-wide-page]]:max-w-[112rem] mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
+          <DirectoryView canEdit={hasArea(user, 'directory')} canSync={admin} />
         </main>
       )}
       {!updating && activeTab === 'bulletin' && hasArea(user, 'bulletin') && (
@@ -589,7 +659,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       {siteData && !updating && !STANDALONE_TABS.has(activeTab) && (
         <main className="max-w-6xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           {activeTab === 'attendance'    && <AttendanceView data={siteData.attendance} user={user} />}
-          {activeTab === 'anniversaries' && <AnniversariesView data={siteData.anniversaries} />}
+          {activeTab === 'anniversaries' && <AnniversariesView data={siteData.anniversaries} canEdit={hasArea(user, 'directory')} />}
         </main>
       )}
 
@@ -610,6 +680,8 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
           Report a problem
         </button>
       </footer>
+
+      <WelcomeTour user={user} impersonatedBy={impersonatedBy} goTo={goTo} request={tourRequest} />
 
       {reportingBug && (
         <BugReportDialog
@@ -649,6 +721,13 @@ export default function App() {
       .then(j => { setUser(j?.user ?? null); setImpersonatedBy(j?.impersonatedBy ?? null); })
       .catch(() => setUser(null));
   }, []);
+
+  // The member's text size, theme and motion settings follow their account to
+  // any device. While an admin is viewing as someone, their own screen keeps
+  // the admin's look.
+  useEffect(() => {
+    if (user?.display_prefs && !impersonatedBy) applyDisplay(user.display_prefs);
+  }, [user, impersonatedBy]);
 
   // Only the sign-in page needs the providers, so they are asked for once we
   // know nobody is signed in (on load, or after signing out).
@@ -693,6 +772,8 @@ export default function App() {
         <WaitingForApproval
           key={`${user.id}:${impersonatedBy?.id ?? ''}`}
           user={user}
+          verified={verified}
+          verifyError={verifyError}
           onApproved={setUser}
           onLogout={() => { setUser(null); setImpersonatedBy(null); }}
         />

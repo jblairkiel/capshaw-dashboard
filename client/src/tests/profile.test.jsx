@@ -186,9 +186,61 @@ describe('MyProfileView — email preferences', () => {
     expect(await screen.findByRole('checkbox', { name: /monthly schedule summary/i })).not.toBeChecked();
   });
 
+  test('the Sunday "Your week" email is on by default and can be turned off on its own', async () => {
+    const fetchMock = mockProfile({ notifications: { monthlyReport: true, weeklyEmail: true } });
+    render(<MyProfileView user={{}} />);
+    const box = await screen.findByRole('checkbox', { name: /your week, every sunday/i });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/profile/notifications',
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ weeklyEmail: false }) })
+      );
+    });
+  });
+
+  test('shows the weekly email as off for somebody who turned it off', async () => {
+    mockProfile({ notifications: { monthlyReport: true, weeklyEmail: false } });
+    render(<MyProfileView user={{}} />);
+    expect(await screen.findByRole('checkbox', { name: /your week, every sunday/i })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /monthly schedule summary/i })).toBeChecked();
+  });
+
   test('is offered even to an account not yet linked to the directory', async () => {
     mockProfile({ linked: false, person: null, household: [] });
     render(<MyProfileView user={{ email: 'nobody@example.com' }} />);
     expect(await screen.findByRole('checkbox', { name: /monthly schedule summary/i })).toBeInTheDocument();
+  });
+});
+
+// ─── The directory on your phone ──────────────────────────────────────────────
+
+describe('MyProfileView — adding the directory to your phone', () => {
+  beforeEach(() => { mockProfile(); });
+
+  test('an approved member gets a link to the whole directory as a contacts file', async () => {
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    const region = await screen.findByRole('region', { name: 'The directory on your phone' });
+    expect(within(region).getByRole('link', { name: /Add the directory to my phone/ })).toHaveAttribute('href', '/api/profile/directory.vcf');
+    expect(within(region).getByText(/Add All Contacts/)).toBeInTheDocument();
+    expect(within(region).getByText(/keep these to yourself/)).toBeInTheDocument();
+  });
+
+  test('so does an admin', async () => {
+    render(<MyProfileView user={{ role: 'admin' }} />);
+    expect(await screen.findByRole('link', { name: /Add the directory to my phone/ })).toBeInTheDocument();
+  });
+
+  test('also shown when the account is not linked to a directory entry', async () => {
+    mockProfile({ linked: false, person: null, household: [] });
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    expect(await screen.findByRole('link', { name: /Add the directory to my phone/ })).toBeInTheDocument();
+  });
+
+  test('an account still waiting for approval does not get it', async () => {
+    render(<MyProfileView user={{ role: 'pending' }} />);
+    await screen.findByText('Ray Harris');
+    expect(screen.queryByRole('link', { name: /Add the directory to my phone/ })).not.toBeInTheDocument();
   });
 });
