@@ -34,16 +34,56 @@ describe('MobileNav', () => {
     expect(screen.getByRole('button')).toHaveTextContent('Menu');
   });
 
-  test('opens every group as a folder, with all items reachable', () => {
+  test("lists every group, with only the current page's group open", () => {
     render(<MobileNav groups={GROUPS} activeTab="assignments" onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button'));
 
     for (const group of GROUPS) {
-      expect(within(panel()).getByText(group.label)).toBeInTheDocument();
-      for (const item of group.items) {
-        expect(within(panel()).getByRole('button', { name: item.label })).toBeInTheDocument();
-      }
+      const heading = within(panel()).getByRole('button', { name: new RegExp(`^${group.label}`) });
+      expect(heading).toHaveAttribute('aria-expanded', group.id === 'congregation' ? 'true' : 'false');
     }
+    expect(within(panel()).getByRole('button', { name: 'Serving Schedule' })).toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: 'This Sunday' })).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: 'Member Directory' })).toBeNull();
+  });
+
+  test('a closed group shows how many pages it holds, and opens with a tap', () => {
+    render(<MobileNav groups={GROUPS} activeTab="assignments" onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button'));
+    const worship = within(panel()).getByRole('button', { name: /^Worship/ });
+    expect(within(worship).getByLabelText('3 pages')).toBeInTheDocument();
+
+    fireEvent.click(worship);
+    expect(worship).toHaveAttribute('aria-expanded', 'true');
+    for (const item of GROUPS[0].items) {
+      expect(within(panel()).getByRole('button', { name: item.label })).toBeInTheDocument();
+    }
+    fireEvent.click(worship);
+    expect(within(panel()).queryByRole('button', { name: 'This Sunday' })).toBeNull();
+  });
+
+  test('closing the current group still shows which page you are on', () => {
+    render(<MobileNav groups={GROUPS} activeTab="assignments" onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button'));
+    const family = within(panel()).getByRole('button', { name: /^Our Church Family/ });
+    fireEvent.click(family);
+    expect(family).toHaveTextContent('Serving Schedule');
+  });
+
+  test('each time it opens it starts again from the current group', () => {
+    render(<MobileNav groups={GROUPS} activeTab="assignments" onSelect={vi.fn()} />);
+    const menu = screen.getByRole('button');
+    fireEvent.click(menu);
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Worship/ }));
+    fireEvent.click(menu);
+    fireEvent.click(menu);
+    expect(within(panel()).getByRole('button', { name: /^Worship/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('with no current page every group starts closed', () => {
+    render(<MobileNav groups={GROUPS} activeTab="nothing" onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(within(panel()).queryAllByRole('button', { expanded: true })).toHaveLength(0);
   });
 
   test('marks the current item', () => {
@@ -57,6 +97,7 @@ describe('MobileNav', () => {
     const onSelect = vi.fn();
     render(<MobileNav groups={GROUPS} activeTab="assignments" onSelect={onSelect} />);
     fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Church Office/ }));
     fireEvent.click(within(panel()).getByRole('button', { name: 'Member Directory' }));
 
     expect(onSelect).toHaveBeenCalledWith('directory');
@@ -96,7 +137,7 @@ describe('MobileNav', () => {
     render(<MobileNav groups={memberGroups} activeTab="assignments" onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button'));
     expect(within(panel()).queryByText('Church Office')).toBeNull();
-    expect(within(panel()).queryByRole('button', { name: 'Church Records' })).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /^Church Office/ })).toBeNull();
   });
 });
 

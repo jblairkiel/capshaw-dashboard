@@ -14,6 +14,10 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 // itself, there was no way to reach them. Instead it hangs from wherever the
 // bar ends and stops at the bottom of the visible area (visualViewport, which
 // leaves the toolbars out), and measures again whenever either moves.
+//
+// Listing every page at once ran to 21 or more rows, past the bottom of a
+// phone screen. So each group is a heading that opens and closes, and only
+// the group of the page on show starts open.
 
 // The height of what can actually be seen.
 function visibleHeight() {
@@ -28,6 +32,18 @@ export default function MobileNav({ groups, activeTab, onSelect }) {
 
   const activeGroup = groups.find(g => g.items.some(i => i.id === activeTab));
   const activeItem  = activeGroup?.items.find(i => i.id === activeTab);
+  // The groups opened in the panel. Each time it opens it starts again from
+  // the group of the page on show.
+  const [expanded, setExpanded] = useState(() => new Set());
+  const togglePanel = () => {
+    if (!open) setExpanded(new Set(activeGroup ? [activeGroup.id] : []));
+    setOpen(!open);
+  };
+  const toggle = id => setExpanded(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +81,7 @@ export default function MobileNav({ groups, activeTab, onSelect }) {
   return (
     <div ref={ref} className="flex-1 min-w-0">
       <button
-        onClick={() => setOpen(o => !o)}
+        onClick={togglePanel}
         aria-expanded={open}
         aria-controls="mobile-nav-panel"
         className="flex items-center gap-2 w-full px-4 py-3 text-sm font-medium text-gray-200 min-w-0"
@@ -92,26 +108,49 @@ export default function MobileNav({ groups, activeTab, onSelect }) {
           className="fixed left-0 right-0 bg-white shadow-xl border-t border-gray-200 z-50 overflow-y-auto overscroll-contain pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           style={fit ? { top: fit.top, maxHeight: fit.maxHeight } : { top: 0, visibility: 'hidden' }}
         >
-          {groups.map(group => (
-            <div key={group.id} className="border-b border-gray-100 last:border-0">
-              <p className="px-4 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                {group.label}
-              </p>
-              {group.items.map(item => (
+          {groups.map(group => {
+            const isOpen = expanded.has(group.id);
+            const holdsActive = group.id === activeGroup?.id;
+            return (
+              <div key={group.id} data-nav-group={group.id} className="border-b border-gray-100 last:border-0">
                 <button
-                  key={item.id}
-                  onClick={() => { onSelect(item.id); setOpen(false); }}
-                  className={`w-full text-left pl-7 pr-4 py-2.5 text-sm transition-colors ${
-                    activeTab === item.id
-                      ? 'bg-church-cream text-church-navy font-semibold'
-                      : 'text-gray-700 active:bg-gray-50'
-                  }`}
+                  type="button"
+                  onClick={() => toggle(group.id)}
+                  aria-expanded={isOpen}
+                  aria-controls={`mobile-nav-group-${group.id}`}
+                  className="flex items-center justify-between gap-3 w-full px-4 py-3 text-left active:bg-gray-50"
                 >
-                  {item.label}
+                  <span className="min-w-0 truncate">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{group.label}</span>
+                    {!isOpen && holdsActive && <span className="ml-2 text-xs font-medium text-church-navy">{activeItem.label}</span>}
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0 text-xs text-gray-400">
+                    {!isOpen && <span aria-label={`${group.items.length} pages`}>{group.items.length}</span>}
+                    <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </span>
                 </button>
-              ))}
-            </div>
-          ))}
+                {/* A closed group keeps its pages, hidden, so the guide
+                    scripts can tell which heading holds a page. */}
+                <div id={`mobile-nav-group-${group.id}`} hidden={!isOpen} className="pb-1">
+                  {group.items.map(item => (
+                    <button
+                      key={item.id}
+                      onClick={() => { onSelect(item.id); setOpen(false); }}
+                      className={`w-full text-left pl-7 pr-4 py-2.5 text-sm transition-colors ${
+                        activeTab === item.id
+                          ? 'bg-church-cream text-church-navy font-semibold'
+                          : 'text-gray-700 active:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
