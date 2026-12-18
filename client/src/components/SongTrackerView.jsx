@@ -267,7 +267,7 @@ function AnalyticsView() {
               const pct = Math.round((m.count / maxMonth) * 100);
               return (
                 <div key={m.month} className="flex-1 flex flex-col items-center gap-1 group">
-                  <span className="text-xs text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="hover-reveal text-xs text-gray-400">
                     {m.count}
                   </span>
                   <div className="w-full bg-church-navy rounded-sm" style={{ height: `${Math.max(pct, 4)}%` }} />

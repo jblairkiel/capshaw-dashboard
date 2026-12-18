@@ -179,6 +179,37 @@ html[data-motion="reduce"] .animate-spin {
   animation-iteration-count: infinite !important;
 }
 
+/* Buttons that appear when a mouse hovers over their row. A phone has no
+   hover, so there they always show; a keyboard user sees them on focus. */
+.hover-reveal { opacity: 0; transition: opacity 150ms; }
+.group:hover .hover-reveal,
+.group:focus-within .hover-reveal { opacity: 1; }
+@media (hover: none) {
+  .hover-reveal { opacity: 1; }
+}
+
+/* Fingers need bigger targets than a mouse pointer: 44px for small icon
+   buttons, a taller row for phone numbers and email addresses, and a bigger
+   A to Z letter. Desktop sizes stay as they are. */
+@media (hover: none) and (pointer: coarse) {
+  .tap-target {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tap-row {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+  }
+  .tap-letter {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
 /* A pop-up's height. On a phone 90vh counts the part of the screen behind
    the browser's address and tool bars, so the bottom of a tall pop-up (its
    Save button) sat out of reach; dvh counts only what is showing. Browsers

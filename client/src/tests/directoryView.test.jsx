@@ -1,7 +1,7 @@
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import DirectoryView from '../components/DirectoryView';
-import { telHref } from '../lib/phone';
+import { telHref, smsHref } from '../lib/phone';
 
 // The member directory groups people into households by shared address, which
 // is the part worth pinning down: the scrape produces a flat list of people and
@@ -144,8 +144,31 @@ describe('DirectoryView', () => {
     render(<DirectoryView />);
 
     const harris = (await screen.findByText('Harris Family')).closest('div.bg-white');
-    expect(within(harris).getByRole('link', { name: /Ray Harris's cell/ })).toHaveAttribute('href', 'tel:2565550101');
-    expect(within(harris).getByRole('link', { name: /Ray Harris's home phone/ })).toHaveAttribute('href', 'tel:2565550100');
+    expect(within(harris).getByRole('link', { name: /Call Ray Harris's cell/ })).toHaveAttribute('href', 'tel:2565550101');
+    expect(within(harris).getByRole('link', { name: /Call Ray Harris's home phone/ })).toHaveAttribute('href', 'tel:2565550100');
+  });
+
+  test('a cell number can be texted, a home phone cannot', async () => {
+    mockApi();
+    render(<DirectoryView />);
+
+    const harris = (await screen.findByText('Harris Family')).closest('div.bg-white');
+    expect(within(harris).getByRole('link', { name: /Text Ray Harris's cell/ })).toHaveAttribute('href', 'sms:2565550101');
+    expect(within(harris).queryByRole('link', { name: /Text Ray Harris's home phone/ })).not.toBeInTheDocument();
+  });
+
+  test('contact links and edit buttons are marked to grow on a touch screen', async () => {
+    mockApi();
+    render(<DirectoryView canEdit />);
+
+    const harris = (await screen.findByText('Harris Family')).closest('div.bg-white');
+    expect(within(harris).getByRole('link', { name: /Call Ray Harris's cell/ })).toHaveClass('tap-row');
+    const buttons = within(harris).getAllByRole('button', { name: /^(Edit|Remove) Ray Harris$/ });
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) {
+      expect(button).toHaveClass('tap-target');
+      expect(button.parentElement).toHaveClass('hover-reveal');
+    }
   });
 
   test('a number with nothing to dial is shown as plain text', async () => {
@@ -153,6 +176,16 @@ describe('DirectoryView', () => {
     render(<DirectoryView />);
     expect(await screen.findByText('📱 ask the office')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /cell/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('smsHref', () => {
+  test('turns a number into a text-message link', () => {
+    expect(smsHref('(256) 555-0101')).toBe('sms:2565550101');
+    expect(smsHref('+1 256 555 0101')).toBe('sms:+12565550101');
+  });
+  test('gives nothing for a number with no digits', () => {
+    expect(smsHref('ask the office')).toBeNull();
   });
 });
 

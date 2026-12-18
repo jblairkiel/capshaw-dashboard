@@ -8,3 +8,9 @@ export function telHref(number) {
   if (!digits) return null;
   return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
 }
+
+// The same number as an sms: link, which opens a new text message to it.
+export function smsHref(number) {
+  const tel = telHref(number);
+  return tel ? tel.replace(/^tel:/, 'sms:') : null;
+}

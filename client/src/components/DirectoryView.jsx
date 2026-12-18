@@ -3,7 +3,7 @@ import { ScrollLock } from '../lib/scrollLock';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
-import { telHref } from '../lib/phone';
+import { telHref, smsHref } from '../lib/phone';
 import { contactInputProps } from '../lib/worship';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
@@ -18,13 +18,22 @@ import MemberMap from './MemberMap';
 const API = '/api/records';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
-function PhoneLink({ number, icon, label }) {
+// A number to call, and for a cell phone a Text link beside it. On a phone
+// both rows are tall enough to tap (tap-row in index.css).
+function PhoneLink({ number, icon, label, canText = false }) {
   const href = telHref(number);
   if (!href) return <p className="text-xs text-gray-500">{icon} {number}</p>;
   return (
-    <a href={href} className="text-xs text-church-navy hover:underline block" aria-label={`Call ${label} ${number}`}>
-      {icon} {number}
-    </a>
+    <div className="flex items-center gap-3">
+      <a href={href} className="tap-row text-xs text-church-navy hover:underline" aria-label={`Call ${label} ${number}`}>
+        {icon} {number}
+      </a>
+      {canText && (
+        <a href={smsHref(number)} className="tap-row text-xs text-church-navy hover:underline" aria-label={`Text ${label} ${number}`}>
+          Text
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -288,10 +297,10 @@ function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, 
                 </button>
               )}
               <div className="mt-0.5 space-y-0.5">
-                {m.cell  && <PhoneLink number={m.cell}  icon="📱" label={`${m.name}'s cell`} />}
+                {m.cell  && <PhoneLink number={m.cell}  icon="📱" label={`${m.name}'s cell`} canText />}
                 {m.phone && <PhoneLink number={m.phone} icon="📞" label={`${m.name}'s home phone`} />}
                 {m.email && (
-                  <a href={`mailto:${m.email}`} className="text-xs text-church-navy hover:underline block truncate">
+                  <a href={`mailto:${m.email}`} className="tap-row text-xs text-church-navy hover:underline truncate">
                     ✉ {m.email}
                   </a>
                 )}
@@ -299,11 +308,11 @@ function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, 
               </div>
             </div>
             {canEdit && (
-            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 mt-0.5">
-              <button onClick={() => onEdit(m)} className="p-1 text-gray-400 hover:text-church-navy rounded" title="Edit">
+            <div className="hover-reveal flex gap-1 shrink-0 mt-0.5">
+              <button onClick={() => onEdit(m)} className="tap-target p-1 text-gray-400 hover:text-church-navy rounded" title="Edit" aria-label={`Edit ${m.name}`}>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
               </button>
-              <button onClick={() => onDelete(m.id)} className="p-1 text-gray-400 hover:text-red-500 rounded" title="Remove">
+              <button onClick={() => onDelete(m.id)} className="tap-target p-1 text-gray-400 hover:text-red-500 rounded" title="Remove" aria-label={`Remove ${m.name}`}>
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
               </button>
             </div>
@@ -519,7 +528,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
             <button
               key={l}
               onClick={() => handleLetter(l)}
-              className={`w-7 h-7 text-xs rounded font-medium transition-colors ${letter === l ? 'bg-church-navy text-church-gold' : 'text-gray-500 hover:bg-gray-100'}`}
+              className={`tap-letter w-7 h-7 text-xs rounded font-medium transition-colors ${letter === l ? 'bg-church-navy text-church-gold' : 'text-gray-500 hover:bg-gray-100'}`}
             >
               {l}
             </button>
