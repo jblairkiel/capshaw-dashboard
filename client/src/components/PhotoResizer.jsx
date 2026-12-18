@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ScrollLock } from '../lib/scrollLock';
 import {
   loadImage, choicesFor, defaultChoice, resizeToFile, describeBytes, jpegName, MAX_INPUT_BYTES,
 } from '../lib/photoResize';
@@ -65,7 +66,8 @@ export default function PhotoResizer({ file, kind = 'own', title, busy, saveErro
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label={title} className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col">
+      <ScrollLock />
+      <div role="dialog" aria-label={title} className="bg-white rounded-xl shadow-2xl w-full max-w-2xl popup-fit-tall flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="font-semibold text-church-navy">{title}</h3>
           <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">

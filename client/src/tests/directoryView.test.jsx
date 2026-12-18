@@ -338,6 +338,10 @@ describe('DirectoryView — changing the directory', () => {
 
     expect(await screen.findByText('Add Member', { selector: 'h3' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('First Last')).toHaveValue('');
+    // Phone keyboards, and no autofill: this form is always someone else's details.
+    expect(screen.getByPlaceholderText('(256) 555-0100')).toHaveAttribute('type', 'tel');
+    expect(screen.getByPlaceholderText('35749')).toHaveAttribute('inputmode', 'numeric');
+    expect(screen.getByPlaceholderText('123 Main St')).toHaveAttribute('autocomplete', 'off');
   });
 
   test('editing a member opens their details', async () => {
@@ -452,8 +456,9 @@ describe('DirectoryView — syncing from the church site', () => {
 
     expect(await screen.findByText('Sync complete')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/members/update', expect.objectContaining({ method: 'POST' }));
-    expect(screen.getByPlaceholderText(/Search name, address/i)).toHaveValue('');
-    expect(screen.getByText('Harris Family')).toBeInTheDocument();
+    // React 19 can show the message a moment before the list reloads.
+    await waitFor(() => expect(screen.getByPlaceholderText(/Search name, address/i)).toHaveValue(''));
+    expect(await screen.findByText('Harris Family')).toBeInTheDocument();
   });
 
   test('reports a sync that failed', async () => {

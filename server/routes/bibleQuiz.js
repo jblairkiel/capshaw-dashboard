@@ -5,6 +5,7 @@
 const express = require('express');
 const router  = express.Router();
 const { requireApproved, requireArea, holdsArea } = require('../middleware/auth');
+const { numericParams } = require('../middleware/numericParams');
 const bank = require('../lib/bibleQuiz/bank');
 const solo = require('../lib/bibleQuiz/solo');
 const review = require('../lib/bibleQuiz/review');
@@ -51,21 +52,21 @@ router.post('/solo', (req, res) => {
 });
 
 // GET /api/bible-quiz/solo/:id — where a game stands, to carry on with it.
-router.get('/solo/:id(\\d+)', (req, res) => {
+router.get('/solo/:id', numericParams('id'), (req, res) => {
   const result = solo.get(req.user, req.params.id);
   if (result.error) return fail(res, result);
   res.json({ success: true, game: result.game });
 });
 
 // POST /api/bible-quiz/solo/:id/answer { questionId, answer }
-router.post('/solo/:id(\\d+)/answer', (req, res) => {
+router.post('/solo/:id/answer', numericParams('id'), (req, res) => {
   const result = solo.answer(req.user, req.params.id, req.body || {}, today());
   if (result.error) return fail(res, result);
   res.json({ success: true, result: result.result, game: result.game });
 });
 
 // GET /api/bible-quiz/solo/:id/review — the questions answered so far.
-router.get('/solo/:id(\\d+)/review', (req, res) => {
+router.get('/solo/:id/review', numericParams('id'), (req, res) => {
   const result = solo.reviewGame(req.user, req.params.id);
   if (result.error) return fail(res, result);
   res.json({ success: true, answers: result.answers });
@@ -90,7 +91,7 @@ router.get('/flags', keeperOnly, (req, res) => {
 });
 
 // POST /api/bible-quiz/flags/:id/decide { action: credit|retire|fixed|dismiss, response }
-router.post('/flags/:id(\\d+)/decide', keeperOnly, (req, res) => {
+router.post('/flags/:id/decide', numericParams('id'), keeperOnly, (req, res) => {
   const body = plain(req.body);
   const result = review.decide(req.user, req.params.id, { action: body.action, response: body.response });
   if (result.error) return fail(res, result);

@@ -4,6 +4,7 @@ import { useCookieState } from '../lib/cookies';
 import { useIsPhone } from '../lib/useMediaQuery';
 import { PROVIDER_NAMES } from '../lib/signInProviders';
 import ProviderIcon from './ProviderIcon';
+import { ScrollLock } from '../lib/scrollLock';
 
 // Remembers which columns the admin chose to see, so the grid comes back the
 // way they left it on their next visit.
@@ -551,6 +552,7 @@ function ApproveDialog({ user, people, busy, error, onApprove, onClose }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-8"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
+      <ScrollLock />
       <form
         onSubmit={submit}
         role="dialog"
@@ -741,6 +743,7 @@ function UserDetail({ user, currentUserId, people, busy, onSetRole, onSetAreas, 
       className="fixed inset-0 z-40 flex justify-end bg-black/30"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
+      <ScrollLock />
       <div
         role="dialog"
         aria-modal="true"

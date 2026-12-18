@@ -13,6 +13,14 @@ afterEach(() => {
   jest.resetModules();
 });
 
+// The first require of server/app.js loads, and under --coverage instruments,
+// every router in the portal. On a cold cache (every CI run) that alone can
+// take longer than a test's 5 seconds, so do it once here, with room to spare,
+// before the first test starts its clock.
+beforeAll(() => {
+  require('../app');
+}, 60000);
+
 function buildApp(env = {}) {
   process.env = { ...ORIGINAL_ENV, ...env };
   jest.resetModules();

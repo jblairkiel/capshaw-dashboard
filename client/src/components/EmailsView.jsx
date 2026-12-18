@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { ScrollLock } from '../lib/scrollLock';
 
 // Every kind of email the site sends, sorted into four tabs, with what each one
 // says and everything that has actually gone out. The list of kinds lives on
@@ -48,10 +49,11 @@ function EmailDialog({ title, subtitle, loadEmail, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <ScrollLock />
       <div
         role="dialog"
         aria-label={title}
-        className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col"
+        className="bg-white rounded-xl shadow-xl w-full max-w-2xl popup-fit flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100">

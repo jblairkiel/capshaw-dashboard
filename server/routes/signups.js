@@ -5,6 +5,7 @@
 const express = require('express');
 const router  = express.Router();
 const { requireAuth, requireApproved, requireArea, holdsArea } = require('../middleware/auth');
+const { numericParams } = require('../middleware/numericParams');
 const actionLog = require('../lib/actionLog');
 const lists = require('../lib/signupLists');
 const groups = require('../mail/groups');
@@ -36,7 +37,7 @@ router.get('/analytics', requireArea(AREA), (req, res) => {
 });
 
 // GET /api/signups/:id — one list, and what this person may do with it.
-router.get('/:id(\\d+)', (req, res) => {
+router.get('/:id', numericParams('id'), (req, res) => {
   const list = lists.detail(req.params.id, req.user, today());
   if (!list) return res.status(404).json({ success: false, error: 'That sign-up is not here any more' });
   const emailGroups = list.canEdit && canEmailGroups(req.user)
@@ -79,7 +80,7 @@ router.post('/', requireApproved, (req, res) => {
 });
 
 // PUT /api/signups/:id — change it.
-router.put('/:id(\\d+)', requireApproved, (req, res) => {
+router.put('/:id', numericParams('id'), requireApproved, (req, res) => {
   // Who is on each date to come, and when it was, so anybody whose date moves
   // can be told.
   const was = new Map(db.prepare('SELECT id, date, time FROM signup_dates WHERE list_id = ?').all(Number(req.params.id)).map(d => [d.id, d]));
@@ -107,7 +108,7 @@ router.put('/:id(\\d+)', requireApproved, (req, res) => {
 });
 
 // POST /api/signups/:id/close { closed } — stop (or start again) taking names.
-router.post('/:id(\\d+)/close', requireApproved, (req, res) => {
+router.post('/:id/close', numericParams('id'), requireApproved, (req, res) => {
   const closed = req.body?.closed !== false;
   const result = lists.setClosed(req.user, req.params.id, closed);
   if (result.error) return fail(res, result);
@@ -119,7 +120,7 @@ router.post('/:id(\\d+)/close', requireApproved, (req, res) => {
 });
 
 // DELETE /api/signups/:id
-router.delete('/:id(\\d+)', requireApproved, (req, res) => {
+router.delete('/:id', numericParams('id'), requireApproved, (req, res) => {
   const going = lists.listRow(req.params.id);
   const onDates = going ? entriesAhead(going.id) : [];
   const result = lists.remove(req.user, req.params.id);
@@ -139,7 +140,7 @@ router.delete('/:id(\\d+)', requireApproved, (req, res) => {
 });
 
 // POST /api/signups/:id/entries { dateId, itemId, note, name? } — sign up.
-router.post('/:id(\\d+)/entries', requireApproved, (req, res) => {
+router.post('/:id/entries', numericParams('id'), requireApproved, (req, res) => {
   const result = lists.signUp(req.user, req.params.id, req.body, today());
   if (result.error) return fail(res, result);
   const { entry, list, date, item } = result;
@@ -160,7 +161,7 @@ router.post('/:id(\\d+)/entries', requireApproved, (req, res) => {
 });
 
 // DELETE /api/signups/entries/:entryId — take a name off.
-router.delete('/entries/:entryId(\\d+)', requireApproved, (req, res) => {
+router.delete('/entries/:entryId', numericParams('entryId'), requireApproved, (req, res) => {
   const ahead = entryAhead(Number(req.params.entryId));
   const result = lists.removeEntry(req.user, req.params.entryId);
   if (result.error) return fail(res, result);
@@ -218,13 +219,13 @@ function readEmail(req) {
   return { list, to, audience, recipients, missing, email, message };
 }
 
-router.post('/:id(\\d+)/email/preview', requireApproved, (req, res) => {
+router.post('/:id/email/preview', numericParams('id'), requireApproved, (req, res) => {
   const read = readEmail(req);
   if (read.error) return fail(res, read);
   res.json({ success: true, ...read.email, audience: read.audience, count: read.recipients.length, missing: read.missing });
 });
 
-router.post('/:id(\\d+)/email', requireApproved, (req, res) => {
+router.post('/:id/email', numericParams('id'), requireApproved, (req, res) => {
   const read = readEmail(req);
   if (read.error) return fail(res, read);
   if (!read.message.trim()) return res.status(400).json({ success: false, error: 'Add a few words of your own before sending' });

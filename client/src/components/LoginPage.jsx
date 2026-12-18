@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PROVIDER_ORDER, PROVIDER_NAMES, namesOf } from '../lib/signInProviders';
 import ProviderIcon from './ProviderIcon';
+import { inAppBrowser, isAndroid, openInChromeHref } from '../lib/inAppBrowser';
 
 const AUTH_ERROR_MESSAGES = {
   google:   'Google sign-in failed. Please try again.',
@@ -92,6 +93,40 @@ function Divider({ children }) {
       <span className="h-px bg-gray-200 flex-1" />
       <span className="text-xs text-gray-400 uppercase tracking-wide">{children}</span>
       <span className="h-px bg-gray-200 flex-1" />
+    </div>
+  );
+}
+
+// ─── Opened inside Facebook, Instagram and the like ───────────────────────────
+
+function InAppBrowserNotice({ app }) {
+  const [copied, setCopied] = useState(false);
+  const android = isAndroid();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <p className="font-semibold">Open this page in {android ? 'Chrome' : 'Safari'} to sign in</p>
+      <p className="mt-1">
+        You opened it inside {app}. Google sign-in doesn&rsquo;t work here, and any sign-in here stays
+        inside {app}. {android
+          ? <>Tap Open in Chrome below, or the &#8942; menu at the top and choose Open in browser.</>
+          : <>Tap the &bull;&bull;&bull; or share button in {app} and choose Open in browser or Open in Safari.</>}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {android && (
+          <a href={openInChromeHref(window.location.href)} className="btn-primary text-sm px-4 py-2.5">Open in Chrome</a>
+        )}
+        <button type="button" onClick={copy} className="rounded-lg border border-amber-300 bg-white px-4 py-2.5 text-sm font-medium text-amber-900">
+          {copied ? 'Link copied' : 'Copy link'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -402,7 +437,10 @@ function RegisterForm({ onRegistered }) {
 
 export default function LoginPage({ authError, verified, verifyError, resetToken, providers: configured = [], onSignedIn = () => {} }) {
   // The ones this page has a button for, in the order it shows them.
-  const providers = PROVIDER_ORDER.filter(p => configured.includes(p));
+  // Inside Facebook, Instagram and the like Google refuses to sign anybody
+  // in, so its button is left out there (InAppBrowserNotice explains).
+  const inApp = inAppBrowser();
+  const providers = PROVIDER_ORDER.filter(p => configured.includes(p) && !(inApp && p === 'google'));
   // 'signin' | 'register' | 'forgot' | 'reset'
   const [mode, setMode]         = useState(resetToken ? 'reset' : 'signin');
   const [registered, setRegistered] = useState('');
@@ -434,6 +472,8 @@ export default function LoginPage({ authError, verified, verifyError, resetToken
           </h1>
           <p className="text-gray-500 text-sm mt-1">Member Portal</p>
         </div>
+
+        {inApp && <InAppBrowserNotice app={inApp} />}
 
         {authError && (
           <Banner tone={Object.hasOwn(AUTH_ERROR_TONES, authError) ? AUTH_ERROR_TONES[authError] : 'error'}>
