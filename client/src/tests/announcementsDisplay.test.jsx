@@ -177,7 +177,9 @@ describe('AnnouncementsDisplay', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       mockApi(ITEMS);
       render(<AnnouncementsDisplay />);
-      await screen.findByText('First');
+      // The auto-advance interval is set by an effect, after the first slide
+      // renders. Advancing the clock before that effect has run moves nothing.
+      await showing('First');
 
       // The default dwell is eight seconds
       await act(async () => { vi.advanceTimersByTime(8000); });
@@ -207,7 +209,7 @@ describe('AnnouncementsDisplay', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       mockApi(ITEMS);
       render(<AnnouncementsDisplay />);
-      await screen.findByText('First');
+      await showing('First');
 
       fireEvent.click(screen.getByText('20s'));
       await act(async () => { vi.advanceTimersByTime(8000); });

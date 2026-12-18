@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import GroupsView from '../components/GroupsView';
 
@@ -514,15 +514,22 @@ describe('how many came', () => {
     render(<GroupsView user={MEMBER} initialGroupId={1} initialEventId={90} />);
 
     const box = await screen.findByLabelText('How many came');
+    // The box takes its starting value from an effect that runs after it
+    // first renders. Typing before that effect has run gets wiped back to
+    // empty, which leaves Save disabled and the click doing nothing.
+    await act(async () => {});
     expect(screen.getByText('Not written down yet')).toBeInTheDocument();
     fireEvent.change(box, { target: { value: '14' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
 
     await waitFor(() => {
       const put = fetchMock.mock.calls.find(c => String(c[0]).endsWith('/api/groups/1/events/90/head-count'));
+      expect(put).toBeDefined();
       expect(put[1].method).toBe('PUT');
       expect(JSON.parse(put[1].body)).toEqual({ count: 14 });
-    });
+    }, { timeout: 5000 });
   });
 
   test('the group sees the number, not the box', async () => {
