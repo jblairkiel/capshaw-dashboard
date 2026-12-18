@@ -271,6 +271,208 @@ describe('VisitorTracker', () => {
     expect(screen.getByText(/No guests match your search/i)).toBeInTheDocument();
   });
 
+  // ── Recording the guests at a service ──────────────────────────────────────
+
+  function recordBody(fetchMock) {
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/visitors/record'));
+    return call && JSON.parse(call[1].body);
+  }
+
+  const LISTS = [{ key: 'announcements', name: 'Announcements', reachable: 120 }, { key: 'elders', name: 'Elders', reachable: 4 }];
+
+  const SERVICES = {
+    everyday: [
+      { label: 'Sun AM', name: 'Sunday AM Worship' },
+      { label: 'Sun PM', name: 'Sunday PM Worship' },
+      { label: 'Wed PM', name: 'Wednesday Bible Study' },
+    ],
+    other: ['Sunday Bible Study', 'Gospel Meeting', 'Monthly Singing'],
+  };
+
+  function mockRecording(recorded = {}) {
+    const fetchMock = vi.fn((url) => Promise.resolve({
+      json: () => Promise.resolve(
+        String(url).endsWith('/record')
+          ? { success: true, date: '10/11/26', service: 'Sun AM', added: 1, returning: 1, visitors: [], emailed: null, ...recorded }
+          : String(url).endsWith('/visits')
+            ? { success: true, visitor: GUESTS[0] }
+          : String(url).endsWith('/mail-lists')
+            ? { success: true, lists: LISTS, defaultList: 'announcements' }
+            : { success: true, visitors: GUESTS, services: SERVICES, canManage: true }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  test('records returning and new guests together for one service', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sun AM/ }));
+
+    // A returning guest, picked off the list and their phone put right
+    type(within(dialog).getByLabelText(/^Add a guest/), 'pat');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Pat Lane/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit details' }));
+    type(within(dialog).getByLabelText(/^Phone/), '256-555-0199');
+
+    // A new one, started from what was typed
+    type(within(dialog).getByLabelText(/^Add a guest/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add “Jo Reed” as a new guest/ }));
+    const entries = within(dialog).getAllByTestId('guest-entry');
+    type(within(entries[1]).getByLabelText(/^Email/), 'jo@example.com');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 2 guests' }));
+
+    await waitFor(() => expect(recordBody(fetchMock)).toBeTruthy());
+    const body = recordBody(fetchMock);
+    // Saved by the service list's own name, which Record Keeping matches on
+    expect(body.service).toBe('Sunday AM Worship');
+    expect(body.date).toMatch(/^\d{2}\/\d{2}\/\d{2}$/);
+    // Only what changed goes up for somebody already on the list
+    expect(body.guests[0]).toEqual({ id: 1, phone: '256-555-0199' });
+    expect(body.guests[1]).toMatchObject({ name: 'Jo Reed', email: 'jo@example.com' });
+    expect(body.guests[1]).not.toHaveProperty('id');
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Recorded 1 new guest and 1 returning for 10/11/26 (Sun AM).');
+  });
+
+  test('Save & email records them and emails the chosen list', async () => {
+    const fetchMock = mockRecording({ emailed: { queued: 4, list: { key: 'elders', name: 'Elders' }, missing: [] } });
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+
+    // The congregation's list is chosen until somebody picks another
+    const list = await within(dialog).findByLabelText(/^Email the congregation/);
+    expect(list).toHaveValue('announcements');
+    fireEvent.change(list, { target: { value: 'elders' } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sun AM/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save & email' }));
+
+    await waitFor(() => expect(recordBody(fetchMock)?.email).toEqual({ list: 'elders' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Emailed to the Elders list (4).');
+  });
+
+  test('plain Record does not email anybody', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+    await within(dialog).findByLabelText(/^Email the congregation/);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sun AM/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
+
+    await waitFor(() => expect(recordBody(fetchMock)).toBeTruthy());
+    expect(recordBody(fetchMock)).not.toHaveProperty('email');
+  });
+
+  test("a guest's permanent link opens them straight away", async () => {
+    mockGuests();
+    render(<VisitorTracker initialGuestId={2} />);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Sam Ford')).toBeInTheDocument();
+  });
+
+  test('the three everyday services are one tap each, and anything else is under Other', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+    const tap = name => within(dialog).getByRole('button', { name: new RegExp(name) });
+
+    expect(tap('Sun AM')).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tap('Wed PM'));
+    expect(tap('Wed PM')).toHaveAttribute('aria-pressed', 'true');
+
+    // Choosing from Other lets go of the button
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Other service' }), { target: { value: 'Gospel Meeting' } });
+    expect(tap('Wed PM')).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
+    await waitFor(() => expect(recordBody(fetchMock)?.service).toBe('Gospel Meeting'));
+  });
+
+  test('a service not on the list can still be typed in', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Other service' }), { target: { value: '__something-else__' } });
+    type(within(dialog).getByLabelText('Service not on the list'), 'Youth rally');
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
+    await waitFor(() => expect(recordBody(fetchMock)?.service).toBe('Youth rally'));
+  });
+
+  test('guests are not recorded until the service is chosen', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'Jo Reed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
+
+    expect(within(dialog).getByText('Choose the service')).toBeInTheDocument();
+    expect(recordBody(fetchMock)).toBeUndefined();
+  });
+
+  test("a single guest's visit uses the same service buttons", async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Pat Lane' }));
+    const dialog = screen.getByRole('dialog');
+    type(within(dialog).getByLabelText(/^Date/), '2025-05-04');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sun PM' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record a visit' }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url, o]) => String(url).endsWith('/api/visitors/1/visits') && o?.method === 'POST');
+      expect(JSON.parse(call[1].body)).toEqual({ date: '05/04/25', service: 'Sunday PM Worship' });
+    });
+  });
+
+  test('a guest already picked is not offered again', async () => {
+    mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+
+    type(within(dialog).getByLabelText(/^Add a guest/), 'pat');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Pat Lane/ }));
+    type(within(dialog).getByLabelText(/^Add a guest/), 'pat');
+    expect(within(dialog).queryByRole('button', { name: /^Pat Lane/ })).not.toBeInTheDocument();
+  });
+
+  test('typing in a new guest who is already on the list offers to use them instead', async () => {
+    const fetchMock = mockRecording();
+    render(<VisitorTracker />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sun AM/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
+    type(within(dialog).getByLabelText(/^Name/), 'sam ford');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Use them instead' }));
+    expect(within(dialog).getByText('Returning')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
+    await waitFor(() => expect(recordBody(fetchMock)?.guests).toEqual([{ id: 2 }]));
+  });
+
   // ── Follow-ups, from the guest they are about ──────────────────────────────
 
   test('shows where a guest\'s follow-up has got to', async () => {
@@ -330,38 +532,36 @@ describe('VisitorTracker', () => {
     expect(screen.queryByRole('button', { name: /follow up/i })).not.toBeInTheDocument();
   });
 
-  test('only the guest area is offered the Add and Edit buttons', async () => {
+  test('only the guest area is offered the Record button', async () => {
     mockGuests(GUESTS, false);
     const { unmount } = render(<VisitorTracker />);
     await screen.findByRole('button', { name: 'Pat Lane' });
-    expect(screen.queryByRole('button', { name: /add a guest/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /record guests/i })).not.toBeInTheDocument();
     unmount();
 
     mockGuests(GUESTS, true);
     render(<VisitorTracker />);
-    expect(await screen.findByRole('button', { name: /add a guest/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /record guests/i })).toBeInTheDocument();
   });
 
-  test('adding a guest posts their details, and the first visit with them', async () => {
-    const fetchMock = mockGuests(GUESTS, true);
+  test('the service date is picked as ISO and still saved as MM/DD/YY', async () => {
+    const fetchMock = mockRecording();
     render(<VisitorTracker />);
-    fireEvent.click(await screen.findByRole('button', { name: /add a guest/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record guests' }));
 
     const dialog = screen.getByRole('dialog');
+    type(within(dialog).getByLabelText(/^Date/), '2025-05-04');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Sun AM/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ New guest' }));
     type(within(dialog).getByLabelText(/^Name/), 'Dana Webb');
     type(within(dialog).getByLabelText(/^Phone/), '256-555-0170');
     type(within(dialog).getByLabelText(/^Our notes/), 'Neighbour of the Carters');
-    // The picker speaks ISO; the visit is still saved as MM/DD/YY.
-    type(within(dialog).getByLabelText(/^First visit/), '2025-05-04');
-    fireEvent.click(within(dialog).getByRole('button', { name: /add guest/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record 1 guest' }));
 
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([url, opts]) => url === '/api/visitors' && opts?.method === 'POST');
-      expect(call).toBeTruthy();
-      const body = JSON.parse(call[1].body);
-      expect(body).toMatchObject({ name: 'Dana Webb', phone: '256-555-0170', notes: 'Neighbour of the Carters' });
-      expect(body.visit).toEqual({ date: '05/04/25', service: '' });
-    });
+    await waitFor(() => expect(recordBody(fetchMock)).toBeTruthy());
+    const body = recordBody(fetchMock);
+    expect(body.date).toBe('05/04/25');
+    expect(body.guests[0]).toMatchObject({ name: 'Dana Webb', phone: '256-555-0170', notes: 'Neighbour of the Carters' });
   });
 });
 
@@ -519,7 +719,7 @@ describe('ServingSchedule', () => {
     render(<ServingSchedule />);
     expect(await screen.findByRole('button', { name: 'Build a month' })).toBeInTheDocument();
     expect(screen.getByText('Setup ▾')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Email everyone their jobs' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email everyone (PDF)' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Song Leader: Tom Nelson — change' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Opening Prayer: open — change' })).toHaveTextContent('Open — choose someone');
   });
@@ -599,12 +799,19 @@ describe('ServingSchedule', () => {
       '/months/notify': { success: true, emailed: 3, unreachable: ['Lee Park'] },
     });
     render(<ServingSchedule />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Email everyone their jobs' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Email everyone (PDF)' }));
     expect(confirm).toHaveBeenCalled();
-    expect(await screen.findByText(/Emailed 3 men their jobs for April 2025\. No email address on file for Lee Park\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Emailed 3 men their jobs for April 2025, with the schedule as a PDF\. No email address on file for Lee Park\./)).toBeInTheDocument();
     const call = fetchMock.mock.calls.find(([url, o]) => String(url).endsWith('/months/notify') && o?.method === 'POST');
     expect(JSON.parse(call[1].body)).toEqual({ month: 'April 2025' });
     confirm.mockRestore();
+  });
+
+  test('Download PDF is there for everybody, for the month showing', async () => {
+    mockSchedule();
+    render(<ServingSchedule />);
+    const link = await screen.findByRole('link', { name: 'Download PDF' });
+    expect(link).toHaveAttribute('href', '/api/serving/months/pdf?month=April%202025');
   });
 
   // ─── Time away ──────────────────────────────────────────────────────────────

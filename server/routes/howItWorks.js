@@ -11,13 +11,15 @@ const { renderHowItWorks } = require('../lib/howItWorksPdf');
 // sections are only ever sent to an admin.
 
 router.get('/', (req, res) => {
-  res.json({ success: true, admin: docs.isAdmin(req.user), sections: docs.sectionsFor(req.user) });
+  const sections = docs.sectionsFor(req.user);
+  res.json({ success: true, admin: docs.isAdmin(req.user), menus: docs.menusFor(sections), sections });
 });
 
 router.get('/pdf', async (req, res) => {
   const admin = docs.isAdmin(req.user);
   try {
-    const pdf = await renderHowItWorks({ sections: docs.sectionsFor(req.user), admin });
+    const sections = docs.sectionsFor(req.user);
+    const pdf = await renderHowItWorks({ sections, menus: docs.menusFor(sections), admin });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="capshaw-how-it-works${admin ? '-admin' : ''}.pdf"`);
     res.send(pdf);

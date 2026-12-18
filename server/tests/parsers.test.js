@@ -138,6 +138,24 @@ describe('parseAnniversaries', () => {
   test('returns empty for html with no table', () => {
     expect(parseAnniversaries('<html></html>')).toEqual([]);
   });
+
+  test('no year unless the site gives one', () => {
+    expect(parseAnniversaries(html)[0].year).toBeNull();
+  });
+
+  test('keeps a year the site gives, and leaves the date as month/day', () => {
+    const withYears = `
+      <table>
+        <tr><td>March</td></tr>
+        <tr><td>3/15/1962</td><td>Ray Harris</td></tr>
+        <tr><td>3/20/98</td><td>Lee &amp; Ann Grant</td></tr>
+        <tr><td>3/21/2999</td><td>Nobody Yet</td></tr>
+      </table>`;
+    const [ray, lee, future] = parseAnniversaries(withYears);
+    expect(ray).toMatchObject({ date: '3/15', monthNum: 3, day: 15, year: 1962 });
+    expect(lee).toMatchObject({ date: '3/20', year: 1998 });
+    expect(future.year).toBeNull();
+  });
 });
 
 // ─── parseDeacons ─────────────────────────────────────────────────────────────

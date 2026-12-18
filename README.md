@@ -81,15 +81,133 @@ of the portal, not even the `/display` announcement board.
 A lobby screen showing `/display` therefore needs to be signed in once as a
 member — the session cookie lasts seven days.
 
-There are three ways in: Google, Facebook, and an email address with a
-password. The first two are unchanged. The third is described below.
+Sessions are kept in the database (the `sessions` table, through
+`server/lib/sessionStore.js`), not in the server's memory, so a restart or a
+deploy leaves everybody signed in. Signing out deletes the row; an expired
+row is never read and is swept out hourly.
 
-The sign-in page shows the Google and Facebook buttons first, as the
-recommended way in, but only for a provider whose credentials are set
-(`GET /api/auth/providers` lists them). With neither configured, the page
+The ways in are Google, Facebook, Yahoo, Microsoft, Apple, and an email
+address with a password. Yahoo, Microsoft and Apple are set up as described
+in [Yahoo, Microsoft and Apple](#yahoo-microsoft-and-apple) below; the
+password way in is described after that.
+
+The sign-in page shows the provider buttons first, as the recommended way in,
+in that order, but only for a provider whose credentials are set
+(`GET /api/auth/providers` lists them). With none configured, the page
 offers just the email and password form, and an old link to
-`/api/auth/google` or `/api/auth/facebook` goes back to the sign-in page with
-that provider's error.
+`/api/auth/<provider>` goes back to the sign-in page with that provider's
+error.
+
+### Yahoo, Microsoft and Apple
+
+These three are OpenID Connect providers, built in `server/lib/oidcProviders.js`
+on `passport-oauth2` (already installed underneath the Google strategy), so
+there is no new package. Each one is only switched on when **every** one of its
+variables is set; until then its button does not appear and nothing else
+changes. They land in the same `upsertUser` as Google and Facebook, so a new
+account still waits for an admin, and a matching address is still only a
+request to join (see [One person, one account](#one-person-one-account)).
+
+- **Who signed in** is read from the `id_token` the provider's token endpoint
+  returns, after checking its issuer, audience and expiry.
+- **`state`** is kept in a ten-minute cookie of its own (`oauth_state_<provider>`,
+  path `/api/auth`) and checked on the way back, so a callback this site did not
+  start is refused.
+- **Yahoo** also signs in AOL accounts. Its address counts as confirmed when
+  Yahoo says so, or when it is a mailbox Yahoo runs (yahoo.*, ymail, rocketmail,
+  aol.*, aim.com). AT&T and BellSouth addresses are run on Yahoo's systems too,
+  but those people sign in through AT&T, not Yahoo, so they may not be able to
+  use this button; they can still use email and password.
+- **Microsoft** takes personal accounts (Outlook, Hotmail, MSN, Live) and work
+  or school ones. A personal account's address is trusted. A work or school
+  account's `email` is whatever that organization typed in, for any domain, so
+  it is **not** trusted unless Microsoft says the organization owns the domain
+  (the optional `xms_edov` claim, below). Otherwise the account arrives with no
+  address and is asked to add and confirm one on the waiting page, like a
+  Facebook account without one. This is what stops somebody with their own
+  Microsoft tenant from claiming another member's address, or `ADMIN_EMAIL`.
+- **Apple** answers with a form POST from `appleid.apple.com`, so
+  `/api/auth/apple/callback` is a POST, its state cookie is `SameSite=None`, and
+  `app.js` lets that one origin past the origin check for that one path. Apple
+  sends the person's name only on their **first** sign-in, so later sign-ins
+  keep the name on file. People can hide their address behind an
+  `@privaterelay.appleid.com` one: it will not match the directory, so pick their
+  entry by hand when approving, and mail reaches it only once the portal's
+  sending address is registered with Apple (step 5 below).
+
+An address any provider will not vouch for (Google can say so; Yahoo, Microsoft
+and Apple as above) is now dropped rather than kept: the account is asked to add
+one it can confirm, and such an address can no longer make anybody the owner.
+
+#### Setting them up
+
+Each provider needs a developer app with the portal's callback address on it.
+The callback addresses come from `SERVER_URL` in `server/routes/auth.js`, which
+is `https://capshaw.jblairkiel.com` today:
+
+| Provider  | Callback (redirect) URL |
+|---|---|
+| Yahoo     | `https://capshaw.jblairkiel.com/api/auth/yahoo/callback` |
+| Microsoft | `https://capshaw.jblairkiel.com/api/auth/microsoft/callback` |
+| Apple     | `https://capshaw.jblairkiel.com/api/auth/apple/callback` |
+
+**If the portal moves to `members.capshaw.org`**, change the address in
+`server/routes/auth.js`, `server/app.js`, `server/mail/accounts.js` and
+`server/mail/notify.js`, and add the `members.capshaw.org` callback URLs to every
+provider's app (Google and Facebook included). All three accept more than one,
+so add both while you switch over.
+
+Put the values in the droplet's `.env` (never in the repo), then restart the
+container. The button appears once all of a provider's variables are set.
+
+**Yahoo** (free)
+1. Sign in at the Yahoo Developer Network and create an app
+   (developer.yahoo.com → My Apps → Create an App).
+2. Type: web application. Redirect URI: the Yahoo callback above.
+3. Under **OpenID Connect Permissions**, tick **Email** and **Profile**.
+4. Copy the Client ID and Client Secret into `YAHOO_CLIENT_ID` and
+   `YAHOO_CLIENT_SECRET`.
+
+**Microsoft** (free)
+1. In the Microsoft Entra admin center (entra.microsoft.com) or the Azure
+   portal, open **App registrations → New registration**. Any Microsoft account
+   can do this.
+2. Supported account types: **Accounts in any organizational directory and
+   personal Microsoft accounts**. This is what lets Hotmail, Outlook and MSN in.
+3. Redirect URI: platform **Web**, the Microsoft callback above.
+4. **Certificates & secrets → New client secret.** Copy its **Value** (not its
+   ID) into `MICROSOFT_CLIENT_SECRET`, and the app's **Application (client) ID**
+   into `MICROSOFT_CLIENT_ID`. The secret expires (24 months at most), so put a
+   reminder on the calendar to make a new one.
+5. Optional, for work and school addresses: **Token configuration → Add
+   optional claim → ID → `xms_edov`**. Without it those accounts still sign in,
+   but are asked to add and confirm an address.
+6. Until the app's publisher is verified (which needs a Microsoft partner
+   account), Microsoft labels it "unverified" when people sign in, and some
+   organizations only allow apps from verified publishers, so a few work or
+   school accounts may be turned away. Personal accounts are not affected.
+
+**Apple** (needs a paid Apple Developer Program membership, $99 a year)
+1. In Certificates, Identifiers & Profiles → **Identifiers**, create an **App
+   ID** with **Sign in with Apple** enabled. Note the **Team ID** (top right of
+   the page) for `APPLE_TEAM_ID`.
+2. Create a **Services ID** (e.g. `org.capshaw.members`). This is
+   `APPLE_CLIENT_ID`. Enable Sign in with Apple on it, choose the App ID from
+   step 1 as primary, and add the domain `capshaw.jblairkiel.com` and the Apple
+   callback above as a **Return URL**.
+3. **Keys → new key** with Sign in with Apple enabled, for that App ID. Download
+   the `.p8` file (it can only be downloaded once) and note the **Key ID** for
+   `APPLE_KEY_ID`.
+4. Put the `.p8` file's contents in `APPLE_PRIVATE_KEY` on one line, with each
+   line break written as `\n`:
+   ```bash
+   awk 'NF {printf "%s\\n", $0}' AuthKey_XXXXXXXXXX.p8
+   ```
+   If the key will not parse, the server logs it and leaves only the Apple
+   button off.
+5. So mail reaches people who hide their address: **Services → Sign in with
+   Apple for Email Communication**, register the portal's sending address
+   (`MAIL_FROM`) or its domain. Apple checks that the domain has SPF set up.
 
 ### Registering with an email address and a password
 
@@ -151,6 +269,76 @@ Some smaller guardrails around the same routes:
 The Google and Facebook paths are untouched: those providers vouch for the
 address, so those accounts have nothing to confirm and no password here.
 
+### One person, one account
+
+Whichever way somebody comes in, the same email address is the same account —
+but a matching address is only ever a *suggestion* that it is the same person.
+An admin confirms every join.
+
+- **Registering with a password** for an address that already has an account —
+  made any way, or carried by a Google or Facebook sign-in joined to it (or
+  waiting to be) — makes nothing new; the mailbox owner is told how they
+  already sign in.
+- **Google or Facebook for the first time** with an address an account here
+  already has does **not** sign in, and does not make a second account. It is
+  recorded in `user_identities` as a request, and:
+  - every admin is emailed to confirm it, and
+  - the account holder is emailed too, so a sign-in that is not theirs never
+    waits quietly for somebody to approve it.
+
+  The person is sent back to the sign-in page, told an admin will confirm it,
+  and keeps signing in the way they did before. Trying again changes nothing
+  and sends no more email.
+- **An admin decides** under *Sign-ins waiting to be joined* on **Admin →
+  Members & Access**:
+  - **Approve** — that sign-in reaches the account from then on (same
+    household, same approval; the account keeps the name and address it was
+    made with). The account holder is emailed, and it is kept in the action
+    history. **An admin can never approve a join to their own account**;
+    another admin has to.
+  - **Decline** — that sign-in stays out, and does not get an account of its
+    own either. An admin can remove a declined request to let it ask again.
+- **The owner address** (`ADMIN_EMAIL`) joins straight away, since it is let in
+  on any sign-in anyway and may have nobody else to approve it.
+- **An address the provider says is unconfirmed** (Google reports this) is
+  never used to find an account — it gets a new, pending one as before.
+- **A password account still waiting on its confirmation email** is untouched
+  while the request waits. Once approved, it counts as confirmed (the provider
+  proved the address) and its password is cleared, because anybody could have
+  typed the address into the sign-up form; *Forgot your password?* sets a new
+  one.
+
+Admins see every approved way an account signs in as badges in the **Sign-in**
+column. Accounts that were already duplicated before this are not merged
+automatically — remove the spare one from **Admin → Members & Access**.
+
+The endpoints, all admin-only: `GET /api/auth/link-requests[?status=pending|approved|declined]`,
+`PATCH /api/auth/link-requests/:id/approve`, `PATCH /api/auth/link-requests/:id/decline`
+and `DELETE /api/auth/link-requests/:id`.
+
+### A Google or Facebook sign-in with no email address
+
+Facebook gives no address for somebody who joined it with a phone number, or
+who declines to share it. (Signing in with Facebook asks again for the email
+permission each time — `auth_type=rerequest` — in case it was declined.) Such
+an account cannot be matched to the directory or emailed, so:
+
+- **The waiting page asks for one.** `POST /api/auth/add-email` mails a
+  confirmation link to it (the same 48-hour link, and the same
+  `GET /api/auth/verify-email`, as a password account). Until it is opened the
+  address sits in `users.pending_email` and is not the account's.
+- **Opening the link** makes it the account's confirmed address and, if the
+  account is not linked to the directory yet, links it to the one entry with
+  that address.
+- **An address another account already has** is never added. The answer is the
+  same, so the form cannot be used to find out who has an account; the owner of
+  that address is emailed instead, and told the church office can join the two
+  sign-ins. The same check runs again when the link is opened.
+- **An admin viewing the portal as them** cannot add one on their behalf.
+- **Admins** see a *No email* badge in **Admin → Members & Access**, with a note
+  on the account explaining it. Approving still works; pick their directory
+  entry by hand and let them know in person, since there is nowhere to email.
+
 ---
 
 ## Roles & Areas
@@ -182,6 +370,7 @@ implicitly, and nobody else holds one until an admin grants it.
 | `calendar` | Church Calendar | Add and edit dated events |
 | `directory` | Member Directory | Edit anybody's directory entry, and add people who are not in it yet |
 | `church-groups` | Church Groups | Create the congregation's small groups (or generate a whole set at once), retire them, and appoint each group's leader |
+| `rotations` | Rotations | Start a rotation for anything taken in turns, choose its coordinators, and retire or delete it — see [Rotations](#rotations) |
 | `mail-groups` | Email Groups | Decide who is in each distribution group, and send to them |
 | `bulletin` | Weekly Newsletter | Write each week's prayer lists and offering, and export the newsletter as Word or PDF |
 | `contributions` | Contributions | Record each week's contribution total, correct earlier weeks, and import them from a CSV — see [Contributions](#contributions) |
@@ -344,6 +533,35 @@ service in it, with a slot for each job that service needs and nobody against
 them yet — fill or clear any slot by hand, add a one-off job, and run the
 Monthly Worship Schedule workflow. Running the layout twice never doubles a
 month up: slots that already exist are left alone.
+
+### The month as a PDF
+
+**Email everyone (PDF)** (schedule keeper only, `POST /api/serving/months/notify`)
+emails each man his own jobs for the month and everyone who has not turned off
+"Monthly schedule summary" the whole month — and both carry the month attached
+as a PDF. The Monthly Worship Schedule workflow attaches the same PDF when it
+publishes. **Download PDF** (`GET /api/serving/months/pdf?month=`) gives any
+approved member the same file.
+
+`server/lib/rosterPdf.js` draws it with pdfkit, as the newsletter is drawn, on
+**landscape** Letter laid out as a duty roster: under the portal's navy banner
+and gold rule, a table for each service (Sunday Worship, Sunday Evening,
+Wednesday, then anything else; a job for the whole month last), its jobs down
+the left on alternating cream rows and its dates across a navy header, so every
+Sunday of the month reads side by side. A job a service needs more than once
+(Sunday morning's six communion assists) is that many rows; a date that does
+not have a job at all is left blank, and an open slot says *Needs someone* in
+amber. It is set large (names 13pt bold, jobs and dates 12pt, service titles
+18pt), and every job is one line: a name too long for its column is set a
+point or so smaller, then shortened to an initial (F. Quarrington), and only
+past that cut short. Sunday morning's whole roster fits on the first page, and
+a usual month on two. A table goes over to the next page
+whole when it fits there; only one too long for any page is split, with a
+"(continued)" title and its dates repeated. A run of more than five nights is
+split into tables of five, so no column gets too narrow.
+It is made synchronously (nothing listens to pdfkit's stream, so the finished
+bytes are read straight out of its buffer), which lets the workflow attach it
+inside its publish step. One stored copy is attached to every message.
 
 **Every other member** sees the roster, and that is all they can do with it —
 there is no self sign-up. A slot gets a name in it two ways, and two ways
@@ -685,6 +903,125 @@ because nobody ever heard of it.
 
 ---
 
+## Memory Verses
+
+**Grow → Bible Class → Memory Verses** (`client/src/components/memoryVerses/`,
+`server/lib/memoryVerses/`, `server/routes/memoryVerses.js` at
+`/api/memory-verses`) is a library of verse sets with memory games, a
+member's own practice, and classes whose recitations a teacher scores. Every
+approved member can use all of it. Its how-to sits at the top of the app
+(`HowTo.jsx`); closing it is remembered on that device.
+
+- **Library** (`memory_sets`, `memory_verses`). Searched by title,
+  description, tags, category, and every verse's reference and words, and
+  filtered by category, difficulty (beginner / intermediate / advanced), age
+  group (children / youth / adults; *everyone* suits every age) and
+  translation. Any member adds a set. Whoever made it, or an admin, changes or
+  removes it. Changing a set keeps practice and scores on the verses whose
+  reference stayed the same.
+- **Built-in sets** (`server/lib/memoryVerses/defaults.js`). There are 14,
+  written once at start-up by `slug` (`schema.js`), so an admin's corrections
+  stick and a set added to the list later appears on the next start. They
+  can't be removed; anybody can **Make a copy**. Never change a slug.
+- **Practice** (`memory_progress`, `memory_practice_days`). There are five
+  games: flash cards, fill in the blanks, first letters, word order and type
+  it out. Their rules are in `games.js`. Each verse finished posts to
+  `/practice` and moves up a review ladder (due again in 0, 1, 3, 7, 14 or 30
+  days); a miss sends it back to the bottom. Rung 3 counts as learned. Streaks
+  count days in a row, and aren't broken until a whole day is missed. Practice
+  is private, and isn't written to the history of changes. **Present** mode,
+  for a TV or projector, records nothing.
+- **Classes** (`memory_classes`, `memory_class_teachers`,
+  `memory_class_students`, `memory_scores`). Any member starts one and
+  teaches it, and can add co-teachers (the last one can't leave). Students
+  come from the directory or are a typed name. A recitation gets 1–3 stars,
+  and the board counts each student's best stars per verse, for the quarter or
+  all time. Only a class's teachers see it. A student sees their own scores
+  under **My scores**, and so does anybody in their household (same address,
+  `lib/people.js`), so a parent sees a child's. The student's account is told
+  on the bell (`memory-score`, `memory-class`); for a child without one, the
+  household's accounts are told.
+
+**The translation.** The built-in sets are NASB 1995, under The Lockman
+Foundation's permission to quote up to 500 verses without asking, provided
+their notice (`NOTICE` in `defaults.js`) is shown. The app shows it on every
+screen. The sets come to under 100 verses, and a test keeps them under 150.
+Lockman's terms also say the quoted verses must not make up 25% or more of the
+work they appear in. A memory-verse app is mostly verses, so confirm with
+Lockman (www.lockman.org) before relying on the allowance. Check any change to
+the verse text against a printed NASB.
+
+**Sample data** (`seed/generators/memoryVerses.js`) adds two member-made sets
+and two classes of directory people with a few weeks of scores. The classes are
+given to the site's first admin. No account is ever made up to teach them, and
+nobody's own practice is made up.
+
+## Rotations
+
+**Our Church Family → Rotations** is for anything the church takes in turns —
+teaching the ladies' class, hosting a baby shower — so nobody has to remember
+who went last (`server/lib/rotations.js`, `server/routes/rotations.js`).
+
+Each rotation is an ordered line of people from the member directory
+(`rotation_members.position`):
+
+| | |
+|---|---|
+| **Next up** | The first person in the line who is not sitting out |
+| **Give a turn** | Writes it to `rotation_turns` (date and note optional) and sends that person to the back. Usually whoever is next up; when somebody else steps in, *they* go to the back and next up keeps their place |
+| **Upcoming / History** | A turn dated after today is upcoming. Cancelling an upcoming turn puts that person back at the front; removing an old one only takes it out of the history |
+| **Send to the back** | Passing without a turn — nothing is written down |
+| **Sitting out** | Keeps their place, but is passed over until they are back in |
+| **Reorder** | Move up / down. Tells nobody |
+
+A turn keeps the name it was given under, so the history still reads properly
+after somebody leaves the directory.
+
+**Who does what.** Everybody signed in sees every active rotation. Whoever holds
+the `rotations` area starts one, chooses its **coordinators** (directory people,
+matched to an account by `users.directory_id`, as group leaders are), and can
+retire it (hidden but kept) or delete it with its history. A coordinator runs
+only their own: the line, its order, its turns, and its name and description.
+
+**Telling whoever is next.** When a rotation moves on — a turn is given, or
+somebody is sent to the back — whoever is next up then is emailed
+(`server/mail/rotations.js`, context `rotation:<id>:next-up`) and gets a
+notification in the bell. `rotations.notified_directory_id` remembers who was
+last told, so one wait is one email however often the rotation is touched.
+Setting a rotation up, reordering it and sitting somebody out tell nobody; a
+coordinator's **Let them know** tells whoever is next up straight away. The
+address is the directory entry's, else a linked account's; somebody with
+neither is shown as *No email* to the coordinators.
+
+**Telling somebody about their turn.** Two more messages, each an email and a
+bell notification:
+
+- **Given a turn** (`rotation:<id>:turn:<turnId>:given`) — sent when a
+  coordinator gives somebody a turn dated today or later: what, when and the
+  note. A turn written down after the fact (no date, or a past one) tells
+  nobody, and nor does a coordinator giving themselves a turn.
+- **Reminder** (`rotation:<id>:turn:<turnId>:reminder`) — a week before a dated
+  turn, from the same 15-minute timer as the other reminders
+  (`server/mail/rotations.js` → `tick`). Each is claimed on the turn
+  (`rotation_turns.reminded_at`) before it is sent, so a restart never sends it
+  twice. A turn given less than a week ahead is claimed when it is given, since
+  the first message already said when. A cancelled turn, a turn on a retired
+  rotation, and a turn whose day has come get none; somebody with no address
+  or account is tried again on the next tick.
+
+**Permanent links.** Each rotation has its own address,
+`/?page=rotations&rotation=<id>`. The address bar holds it while the rotation
+is open (as Sign-Ups does), **Copy link** on the rotation copies it, and every
+rotation email links to it. A link to a rotation that has since been deleted
+says so and offers the list instead.
+
+The endpoints, under `/api/rotations`: `GET /`, `GET /people`, `GET /:id`;
+for the area, `POST /`, `DELETE /:id` and `PUT /:id/coordinators`; for a
+coordinator, `PATCH /:id`, `POST /:id/members`, `DELETE /:id/members/:directoryId`,
+`PATCH /:id/members/:directoryId` (sitting out), `POST /:id/members/:directoryId/back`,
+`PUT /:id/order`, `POST /:id/turns`, `DELETE /:id/turns/:turnId[?requeue=1]` and
+`POST /:id/remind`. Every change is in the action history under **Rotations**.
+
 ## Comments & Notifications
 
 ### Comments on any event
@@ -732,6 +1069,40 @@ saved rather than when a mail server answers.
 | `group-membership` | The person added to a group, or made its leader |
 | `bug-report-new` | Every admin, when somebody files a bug report |
 | `bug-report-status` | Whoever filed it, when an admin moves it through triage |
+| `serving-changed` | Whoever the schedule keeper puts on a slot, takes off it, or whose slot moves |
+| `communion-prep-changed` | Whoever the keeper puts down for a month or takes off it; the keeper, when a member takes their own name off |
+| `signup-changed` | Whoever is put on or taken off a sign-up by somebody else, or whose date moves or list goes; whoever made the list, when somebody takes their own name off |
+| `group-changed` | Whoever is taken off a group's roll; the whole roll when a group is retired or deleted |
+| `rotation-changed` | Whoever is taken off a rotation, or whose turn still to come is cancelled |
+| `areas-changed` | A member an admin gives an area to, or takes one from |
+
+### Telling the person a change concerns
+
+Whenever one person does something another is counting on — or now has to count
+on — that person is told, on the bell and by email, from `server/mail/notices.js`:
+
+| Page | What | Who is told |
+|---|---|---|
+| Serving Schedule | The keeper writes a name into a slot, changes it, moves the slot, or removes it | Whoever is put in, and whoever is taken out |
+| Communion Preparation | The keeper puts somebody down for a month, or replaces or clears them | That person |
+| Communion Preparation | A member takes their own name off | Whoever keeps the list (admins, if nobody does) |
+| Sign-Ups | Somebody else puts your name down or takes it off | You |
+| Sign-Ups | You take your own name off | Whoever made the list |
+| Sign-Ups | A date you are on moves, or the list is deleted | Everybody on it |
+| Church Groups | Taken off a roll; a group retired or deleted | The member(s) |
+| Church Groups | A posted meeting deleted rather than cancelled | The roll, exactly as a cancellation |
+| Church Groups | Somebody drops what they were bringing | The leaders — or the person, if a leader dropped it for them |
+| Rotations | Taken off a rotation; a turn still to come cancelled | That person |
+| Members & Access | An area given or taken away | The member, with what the area is |
+
+The same rules everywhere: nobody is told about their own doing; a change to
+something already past (a Sunday gone, a month over, an old turn) tells nobody;
+a page that keeps only a typed name finds the person only when exactly one
+directory entry has that name; and a notice never stops a change from saving.
+The email goes to the directory address, else a linked account's; somebody with
+neither still gets the bell if they have an account. Each page's notices are
+their own line on the Emails page (`notice:<page>:…`), so Email Delivery can
+switch them separately.
 
 Two things it deliberately does not do: nobody is ever notified about their own
 doing, and opening the panel does not mark everything read — reading a list is
@@ -805,6 +1176,19 @@ A *household* is everyone sharing a street address — the same grouping the
 directory shows as a family. Someone with no address on file is a household of
 one, so a blank address never pulls in strangers.
 
+**The directory on your phone.** Any approved member can choose **Add the
+directory to my phone** here. `GET /api/profile/directory.vcf`
+(`server/lib/directoryVcard.js`) answers with every named directory entry as
+one vCard 3.0 file — name (split into given and family name, so phones sort it
+properly), cell and home phone, email, address, and the family photo when it is
+a JPEG, PNG or GIF of 512 KB or less — each with the church as its organisation
+and category, and a `UID` from the directory id. Opening it on an iPhone offers
+**Add All Contacts**; Android imports it from Contacts. Every download is
+written to the action history under the directory area, with how many contacts
+it held, and the terms of service and privacy policy say members may keep the
+directory in their own phone but must not pass it on. A `pending` account is
+refused.
+
 **Gender** is asked here because this congregation rosters the worship jobs
 among its men. It is chosen by the person (or by the directory area on their
 behalf), never guessed from a name, and "prefer not to say" is a real answer.
@@ -835,6 +1219,70 @@ they were edited, linked to an account, or carry preferences.
 > them into whatever household matches that address. Members are already
 > trusted with congregation-wide content, so this is deliberate rather than a
 > gap — but it is why the household rule keys on the *stored* address.
+
+---
+
+## Member Map
+
+**Member Directory → Member Map** puts every household with a street address
+on a Google map, one pin per address, for any `approved` member, the same
+people who already read those addresses on the family cards. Tapping a pin
+shows the family, who lives there, the address and a **Directions** link.
+
+**Leaving a household off.** Above the map, a member whose entry has an
+address sees **Show our home on the Member Map**. Unticking it sets
+`directory.map_hidden` on everybody at that address, and a household with it
+set on anybody is left off. Whoever holds `directory` can do the same for any
+household through `PUT /api/member-map/household/:personId`, and sees how many
+households have opted out (never which). The flag is kept on the person, so
+moving house does not quietly put a family back on, and it marks the entry
+edited so the website sync never deletes it. Every change is in the action
+history.
+
+**Turning addresses into pins.** `server/lib/memberMap.js` asks Google's
+Geocoding API where each address is, 25 per request, and the tab asks again
+until all have been tried. Positions are kept in the `geocodes` table for 30
+days, which is as long as Google's terms allow, then looked up afresh.
+Addresses Google cannot place are listed for the directory's keeper to check.
+
+**Why the map is a frame.** Google's map script needs a looser Content
+Security Policy than the portal keeps (it evaluates code and loads from many
+Google hosts). The map is its own small page, `GET /api/member-map/frame`,
+shown in a frame on the tab, with Google's recommended nonce-based policy on
+that page alone, so every other page keeps Helmet's strict defaults. Names and
+addresses go into that page as JSON data and are written into the map as text.
+
+**Map, grid, or both.** The tab shows the map, a grid of household cards,
+or both side by side (the default; stacked on a phone), and remembers the
+choice on each device. The grid has a search by name or street, which also
+keeps only the matching pins on the map. *Show on map* on a card opens that
+home on the map, and clicking a pin picks its card. The tab and the frame talk
+with `postMessage`, and each side only listens to the other: the same origin,
+and the frame's own window (or its parent).
+
+**The church buildings.** The Harvest building (8941 Wall Triana Hwy, where
+the church meets now, a navy pin) and the new building at 15883 Sanderson Road
+(a gold pin) have pins of their own with a cross, drawn above the homes and
+never hidden by the search. A key above the map names both and opens each one.
+They are listed in `CHURCH_BUILDINGS` in `server/lib/memberMap.js`, which is
+the one place to change once the church moves (set `current` on the new one).
+
+**Setting it up.** In Google Cloud, on a project with billing turned on
+(Google requires it, but each of these APIs has 10,000 free uses a month,
+which a congregation this size will not reach):
+
+1. Enable the **Maps JavaScript API** and the **Geocoding API**.
+2. Create a browser key. Restrict it to *Websites*, `https://members.capshaw.org/*`
+   (plus `http://localhost:5173/*` for development), and to the Maps JavaScript
+   API. Set it as `GOOGLE_MAPS_API_KEY`.
+3. Create a server key restricted to the Geocoding API (by the server's IP
+   address if it has a fixed one). Set it as `GOOGLE_MAPS_GEOCODING_KEY`. A
+   key restricted to websites cannot be used for this.
+4. Optional: create a Map ID and set `GOOGLE_MAPS_MAP_ID` for Google's newer
+   pins. Without it the classic pins are used.
+
+Until a browser key is set the tab says the map is not set up and lists every
+household with an **Open in Google Maps** link, which needs no key.
 
 ---
 
@@ -890,6 +1338,22 @@ is "here is a photo, guess whose" for the [Member Match](#member-match) game,
 so any approved member gets any photo — a matching game limited to your own
 household would not be much of one. Neither route trusts the filename it is
 given beyond checking it against what is actually on disk.
+
+**Uploaded photos** (a person's own photo, or the family photo, put up from
+My Household or the directory) are shrunk in the browser before they are sent.
+Picking a file opens a size box (`client/src/components/PhotoResizer.jsx`,
+`client/src/lib/photoResize.js`) with sizes measured on the photo's longest
+side: Small 640, Medium 1024, Large 1600 and Extra large 2048 pixels, offering
+none bigger than the photo already is ("Full size" stands in when it is
+smaller). One person's photo starts on Medium and a family photo on Large,
+since faces are cropped from it. The box previews the very file that will be
+uploaded, with its pixels and size, and can show it at actual pixels. The photo
+is drawn afresh as a JPEG (quality 0.88, lowered step by step if it would pass
+5 MB), halving on the way down for a clean result, so camera details and
+location are not uploaded. Files over 40 MB are not opened. As a safety net
+the upload routes refuse any photo over 2048 pixels on its longest side
+(`MAX_UPLOAD_SIDE` in `server/routes/profile.js`, read from the file's header
+by `photoStore.imageSize`), alongside the 5 MB limit.
 
 A photo given only as a URL is counted but not downloaded — that would mean one
 request per member. If the church site turns out to serve photos that way, the
@@ -1684,14 +2148,11 @@ named volume over:
 | `/data/members.json` | The cached copy of the last scrape |
 | `/data/uploads` | Uploaded orders of service |
 
-**This volume is the backup.** Nothing else on the host holds congregation
-data, and an image never contains any of it.
-
-```bash
-# Back it up
-docker run --rm -v capshaw-dashboard_capshaw-data:/data -v "$PWD":/backup \
-  busybox tar czf /backup/capshaw-data.tar.gz -C /data .
-```
+**This volume is what has to be backed up.** Nothing else on the host holds
+congregation data, and an image never contains any of it. A nightly job backs
+it up, keeps two weeks on the droplet and sends an encrypted copy off it, and
+one command restores it — installing that, and restoring, are in
+[scripts/backup/README.md](scripts/backup/README.md).
 
 Outside a container the app writes to `server/data` and `server/uploads`
 exactly as it always has. `CAPSHAW_DATA_DIR` moves the database, photos and
@@ -1701,11 +2162,15 @@ scrape cache together; `CAPSHAW_UPLOAD_DIR` moves the uploads. See
 ### In front of it
 
 The container publishes on `127.0.0.1:3001` and expects something in front of
-it terminating TLS — the existing nginx does exactly this, unchanged. Two
-things that proxy must do, or sign-in silently fails:
+it terminating TLS — the existing nginx does exactly this. Three things that
+proxy must do, or sign-in silently fails or is shared:
 
 - Pass `X-Forwarded-Proto`, since the session cookie is `secure` in production
   and the app trusts the proxy to say whether the request arrived over HTTPS.
+- Set `X-Forwarded-For` (and `X-Real-IP`) to `$remote_addr`, or every visitor
+  shares one sign-in rate limit. [`deploy/nginx/capshaw.conf`](deploy/nginx/capshaw.conf)
+  has both, plus `server_tokens off`. The app trusts one proxy hop; set
+  `TRUST_PROXY` (a hop count, `loopback`, a subnet, or `false`) if yours differs.
 - Send an `Origin` (or `Referer`) header on API requests: any mutating request
   from an origin outside the allowed list is refused before it reaches a route.
 
@@ -1914,9 +2379,12 @@ pm2 save
 pm2 startup   # follow the printed command to enable auto-start on reboot
 ```
 
-**nginx config** (`/etc/nginx/sites-available/capshaw`):
+**nginx config** (`/etc/nginx/sites-available/capshaw`, kept in the repo as
+[`deploy/nginx/capshaw.conf`](deploy/nginx/capshaw.conf)):
 
 ```nginx
+server_tokens off;
+
 server {
     server_name capshaw.jblairkiel.com;
 
@@ -1927,11 +2395,22 @@ server {
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host $host;
         proxy_cache_bypass $http_upgrade;
+
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
 
+The three `X-` headers are not optional. Without `X-Forwarded-For` every
+visitor reaches the app as nginx itself, so the sign-in rate limit is one
+bucket shared by the whole congregation, and the app logs a
+`[rateLimit] ... no X-Forwarded-For header` warning to say so.
+`server_tokens off` stops nginx announcing its version on every response.
+
 ```bash
+sudo cp deploy/nginx/capshaw.conf /etc/nginx/sites-available/capshaw
 sudo ln -s /etc/nginx/sites-available/capshaw /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 
@@ -1996,6 +2475,12 @@ pm2 restart capshaw-dashboard
 | `MAIL_FROM` | No | From address on outgoing mail |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Google OAuth credentials. The Google button only appears when both are set |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | For Facebook sign-in | Facebook OAuth credentials. The Facebook button only appears when both are set |
+| `YAHOO_CLIENT_ID` / `YAHOO_CLIENT_SECRET` | For Yahoo sign-in | Yahoo app credentials. The Yahoo button only appears when both are set |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | For Microsoft sign-in | Microsoft app registration's client ID and secret value. The Microsoft button only appears when both are set |
+| `APPLE_CLIENT_ID` / `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | For Apple sign-in | Services ID, Team ID, key ID and the `.p8` key (line breaks as `\n`). The Apple button only appears when all four are set |
+| `GOOGLE_MAPS_API_KEY` | For the Member Map | Browser key for the Maps JavaScript API, restricted to the portal's address. Without it the Member Map tab lists households with Google Maps links instead |
+| `GOOGLE_MAPS_GEOCODING_KEY` | For the Member Map | Server key for the Geocoding API. Falls back to `GOOGLE_MAPS_API_KEY`, which only works if that key is not restricted to websites |
+| `GOOGLE_MAPS_MAP_ID` | No | Map ID for Google's newer pins on the Member Map |
 | `YOUTUBE_CHANNEL` | No | Channel handle for the Livestreams tab (default `@CapshawChurch`) |
 | `YOUTUBE_CHANNEL_ID` | No | Skips the handle lookup by giving the `UC…` channel id outright |
 | `NODE_ENV` | Production only | Set to `production` to serve the React build |

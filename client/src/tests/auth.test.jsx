@@ -37,6 +37,20 @@ describe('LoginPage', () => {
     expect(screen.getByText(/Signing in with Google is the safer choice: it checks/)).toBeInTheDocument();
   });
 
+  test('offers Yahoo, Microsoft and Apple too, in a fixed order, when they are set up', () => {
+    render(<LoginPage providers={['apple', 'google', 'microsoft', 'yahoo', 'facebook']} />);
+    const links = screen.getAllByRole('link', { name: /sign in with/i });
+    expect(links.map(a => a.getAttribute('href'))).toEqual([
+      '/api/auth/google', '/api/auth/facebook', '/api/auth/yahoo', '/api/auth/microsoft', '/api/auth/apple',
+    ]);
+    expect(screen.getByText(/Signing in with Google, Facebook, Yahoo, Microsoft or Apple is the safer choice: they check/)).toBeInTheDocument();
+  });
+
+  test('ignores a provider it has no button for', () => {
+    render(<LoginPage providers={['google', 'myspace']} />);
+    expect(screen.getAllByRole('link', { name: /sign in with/i })).toHaveLength(1);
+  });
+
   test('with no provider set up, offers just the email and password form', () => {
     render(<LoginPage providers={[]} />);
     expect(screen.queryByRole('link', { name: /sign in with/i })).not.toBeInTheDocument();
@@ -163,7 +177,7 @@ describe('App — the Church Office and Admin menus', () => {
     await screen.findByText(portalFooter);
     expect(menu('Admin')).toHaveLength(0);
     fireEvent.click(menu('Church Office')[0]);
-    expect(screen.getAllByRole('button', { name: 'Record Keeping' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Reports & Record Keeping' }).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Members & Access' })).not.toBeInTheDocument();
   });
 
@@ -195,6 +209,26 @@ describe('App — deep links from generated emails', () => {
 
     await screen.findByText('North Harvest');
     expect(window.location.search).toBe('');
+  });
+
+  test('?page=rotations&rotation=5 opens that rotation, and its link stays in the address bar', async () => {
+    window.history.replaceState(null, '', '/?page=rotations&rotation=5');
+    const rotation = {
+      id: 5, name: 'Baby shower hosts', description: '', active: true, canRun: false, canManage: false,
+      nextUp: null, members: [], coordinators: [], upcoming: [], history: [],
+    };
+    vi.stubGlobal('fetch', vi.fn(url => {
+      const u = String(url);
+      const body = u.startsWith('/api/auth/me') ? { user: { id: 1, name: 'Mel', role: 'approved' } }
+        : u === '/api/rotations/5' ? { success: true, rotation }
+        : u.startsWith('/api/rotations') ? { success: true, canManage: false, rotations: [] }
+        : { success: true, data: null };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+    }));
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Baby shower hosts' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?page=rotations&rotation=5');
   });
 
   test('an unknown ?page falls back to the default tab rather than a blank one', async () => {

@@ -19,8 +19,10 @@ function buildApp(user = null) {
   return app;
 }
 
-function addPerson(name, gender = '') {
-  const { lastInsertRowid: id } = db.prepare('INSERT INTO directory (name, gender) VALUES (?, ?)').run(name, gender);
+// A man is a baptized member unless the test says otherwise, since only
+// those are rostered for the worship jobs by default.
+function addPerson(name, gender = '', membership = gender === 'male' ? 'member' : '') {
+  const { lastInsertRowid: id } = db.prepare('INSERT INTO directory (name, gender, membership) VALUES (?, ?, ?)').run(name, gender, membership);
   return db.prepare('SELECT * FROM directory WHERE id = ?').get(id);
 }
 
@@ -53,6 +55,44 @@ beforeEach(() => {
   OTHER_MAN = addUser('Ned',  'approved', otherMan.id);
   WOMAN     = addUser('Ruth', 'approved', woman.id);
   UNLINKED  = addUser('Sam',  'approved', null);
+});
+
+// ─── In the order they happen ─────────────────────────────────────────────────
+
+describe('the roster in date order', () => {
+  const put = (month, date, service, job, name = '') =>
+    db.prepare('INSERT INTO job_assignments (month, date, service, job, name) VALUES (?, ?, ?, ?, ?)').run(month, date, service, job, name);
+
+  test('lists a month by day, then service, however the sheet wrote the days', async () => {
+    // Inserted out of order, the way a scrape or a hand-added slot leaves them.
+    put('November 2026', 'Sunday, November 16', 'Sunday Worship', 'Song Leader', 'Joe Carter');
+    put('November 2026', 'Sunday, November 2',  'Sunday Evening', 'Song Leader', 'Ned Poole');
+    put('November 2026', 'Wednesday, November 5', 'Wednesday',    'Opening Prayer');
+    put('November 2026', '',                     '',               'Visual Preparation');
+    put('November 2026', 'Sunday, November 2',  'Sunday Worship', 'Song Leader', 'Joe Carter');
+    put('November 2026', 'Nov 9',               'Sunday Worship', 'Speaker');
+
+    const res = await request(buildApp(MAN)).get('/api/serving').query({ month: 'November 2026' });
+    expect(res.status).toBe(200);
+    expect(res.body.assignments.map(a => `${a.date}|${a.service}`)).toEqual([
+      'Sunday, November 2|Sunday Worship',
+      'Sunday, November 2|Sunday Evening',
+      'Wednesday, November 5|Wednesday',
+      'Nov 9|Sunday Worship',
+      'Sunday, November 16|Sunday Worship',
+      '|',
+    ]);
+  });
+
+  test('offers the months earliest first, and opens on the latest', async () => {
+    put('December 2026', 'December 6', 'Sunday Worship', 'Speaker');
+    put('October 2026',  'October 4',  'Sunday Worship', 'Speaker');
+    put('November 2026', 'November 1', 'Sunday Worship', 'Speaker');
+
+    const res = await request(buildApp(MAN)).get('/api/serving');
+    expect(res.body.months.map(m => m.month)).toEqual(['October 2026', 'November 2026', 'December 2026']);
+    expect(res.body.month).toBe('December 2026');
+  });
 });
 
 // ─── Building a month ─────────────────────────────────────────────────────────
@@ -647,10 +687,10 @@ describe('communion assists', () => {
   const build = (body = { month: 'June 2026', services: ['Sunday Worship'] }) => request(buildApp(KEEPER)).post('/api/serving/months').send(body);
   const assistsOn = date => slotsIn('June 2026').filter(s => s.date === date && s.job === 'Communion Assist');
 
-  test('every Sunday morning gets two communion assist slots beside the communion', async () => {
+  test('every Sunday morning gets six communion assist slots beside the communion', async () => {
     await build();
     for (const date of ['June 7', 'June 14', 'June 21', 'June 28']) {
-      expect(assistsOn(date)).toHaveLength(2);
+      expect(assistsOn(date)).toHaveLength(6);
       expect(slotsIn('June 2026').filter(s => s.date === date && s.job === 'Communion')).toHaveLength(1);
     }
   });
@@ -661,10 +701,11 @@ describe('communion assists', () => {
     db.prepare("DELETE FROM job_assignments WHERE job = 'Communion Assist' AND date = 'June 14' AND id = (SELECT max(id) FROM job_assignments WHERE job = 'Communion Assist' AND date = 'June 14')").run();
     const before = slotsIn('June 2026').length;
     const res = await build();
-    expect(res.body.created).toBe(3);
-    expect(slotsIn('June 2026').length).toBe(before + 3);
-    expect(assistsOn('June 7')).toHaveLength(2);
-    expect(assistsOn('June 14')).toHaveLength(2);
+    // All six back on June 7, the one missing on June 14.
+    expect(res.body.created).toBe(7);
+    expect(slotsIn('June 2026').length).toBe(before + 7);
+    expect(assistsOn('June 7')).toHaveLength(6);
+    expect(assistsOn('June 14')).toHaveLength(6);
   });
 
   test('filling never puts the same man on two jobs at one service', async () => {
