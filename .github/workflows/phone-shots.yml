@@ -1,0 +1,34 @@
+# Short-lived: phone screenshots for the mobile review, from sample data only.
+# Delete this branch once the pictures are downloaded.
+name: Phone screenshots
+on:
+  push:
+    branches: [phone-screenshots]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: cd client && npm ci
+      - run: cd tools/guides && npm ci && npx playwright install --with-deps chromium
+      - run: pip install Pillow
+      - run: node tools/guides/phone-shots/run.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-shots
+          path: |
+            tools/guides/output/phone-shots
+            tools/guides/work/phone-shots/*.log
+          retention-days: 14
