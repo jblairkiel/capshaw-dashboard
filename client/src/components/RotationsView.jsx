@@ -52,7 +52,7 @@ function toldMessage(told) {
 
 // Each rotation's permanent link: what the address bar holds while it is open,
 // and what the "you are next up" and reminder emails point to.
-const rotationLink = id => `${window.location.origin}/?page=rotations&rotation=${id}`;
+const rotationLink = id => `${window.location.origin}/rotations/${id}`;
 
 function CopyLink({ id }) {
   const [state, setState] = useState('');
@@ -559,13 +559,10 @@ export default function RotationsView({ initialRotationId = null }) {
   // The address bar always holds the link to what is showing, so a rotation
   // can be copied, bookmarked, or opened again.
   useEffect(() => {
-    const url = openId ? `/?page=rotations&rotation=${openId}` : '/?page=rotations';
-    try { window.history.replaceState(null, '', url); } catch { /* not in a browser */ }
+    const url = openId ? `/rotations/${openId}` : '/rotations';
+    // The history entry's own state is kept, so Back and Forward still work.
+    try { window.history.replaceState(window.history.state, '', url); } catch { /* not in a browser */ }
   }, [openId]);
-  // Leaving the page takes its link back out, so a reload does not return here.
-  useEffect(() => () => {
-    try { window.history.replaceState(null, '', window.location.pathname); } catch { /* not in a browser */ }
-  }, []);
 
   // The directory, for choosing people — only fetched for somebody who can
   // choose them.

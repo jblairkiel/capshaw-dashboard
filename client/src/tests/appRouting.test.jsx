@@ -275,6 +275,7 @@ describe('App — landing and moving around', () => {
     goToPage('Our Church Family', 'Member Directory');
     expect(propsOf('DirectoryView')).toEqual({ canEdit: false, canSync: false });
     unmount();
+    at('/');
 
     mockApi({ me: { user: { ...MEMBER, areas: ['directory'] } } });
     render(<App />);
@@ -541,13 +542,14 @@ describe('App — links from emails', () => {
     expect(propsOf('ReportsPage').initialTab).toBe('summary');
   });
 
-  test('a sign-up link opens that list and stays in the address bar', async () => {
+  test('a sign-up link opens that list, under the list\'s own address', async () => {
     at('/?page=signups&list=6');
     mockApi();
     render(<App />);
     await screen.findByTestId('SignupsView');
     expect(propsOf('SignupsView').initialListId).toBe(6);
-    expect(window.location.search).toBe('?page=signups&list=6');
+    await waitFor(() => expect(window.location.pathname).toBe('/signups/6'));
+    expect(window.location.search).toBe('');
   });
 
   test('an unknown page is ignored and left in the address bar', async () => {
@@ -567,6 +569,132 @@ describe('App — links from emails', () => {
     expect(propsOf('VisitorTracker').initialGuestId).toBe(null);
     goToPage('Worship', 'Communion Preparation');
     expect(propsOf('CommunionPrepView').initialYear).toBe(null);
+  });
+});
+
+describe('App — each page has its own address', () => {
+  test('choosing a page puts its address in the address bar, and Back returns to the page before', async () => {
+    mockApi();
+    render(<App />);
+    await screen.findByTestId('MyWeekView');
+    expect(window.location.pathname).toBe('/');
+
+    goToPage('Our Church Family', 'Member Directory');
+    expect(await screen.findByTestId('DirectoryView')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/directory');
+    goToPage('Our Church Family', 'Church Calendar');
+    expect(await screen.findByTestId('CalendarView')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/calendar');
+
+    // The phone's Back button walks back through the portal's own pages.
+    act(() => window.history.back());
+    expect(await screen.findByTestId('DirectoryView')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/directory');
+    act(() => window.history.back());
+    expect(await screen.findByTestId('MyWeekView')).toBeInTheDocument();
+    // And Forward goes the other way.
+    act(() => window.history.forward());
+    expect(await screen.findByTestId('DirectoryView')).toBeInTheDocument();
+  });
+
+  test('choosing the page already showing adds nothing to the history', async () => {
+    mockApi();
+    render(<App />);
+    await screen.findByTestId('MyWeekView');
+    goToPage('Our Church Family', 'Member Directory');
+    await screen.findByTestId('DirectoryView');
+    const length = window.history.length;
+    goToPage('Our Church Family', 'Member Directory');
+    expect(window.history.length).toBe(length);
+    expect(window.location.pathname).toBe('/directory');
+  });
+
+  test('a page\'s address opens that page, so a refresh or a bookmark lands back on it', async () => {
+    at('/directory');
+    const fetchMock = mockApi();
+    render(<App />);
+    expect(await screen.findByTestId('DirectoryView')).toBeInTheDocument();
+    expect(screen.queryByTestId('MyWeekView')).not.toBeInTheDocument();
+    await waitFor(() => expect(usagePages(fetchMock)).toEqual(['directory']));
+  });
+
+  test('a sign-up\'s or a rotation\'s address opens on that one', async () => {
+    at('/signups/12');
+    mockApi();
+    const { unmount } = render(<App />);
+    await screen.findByTestId('SignupsView');
+    expect(propsOf('SignupsView').initialListId).toBe(12);
+    unmount();
+
+    at('/rotations/4');
+    render(<App />);
+    await screen.findByTestId('RotationsView');
+    expect(propsOf('RotationsView').initialRotationId).toBe(4);
+  });
+
+  test('a sign-up chosen on the calendar or My Week gets its own address', async () => {
+    mockApi();
+    render(<App />);
+    await screen.findByTestId('MyWeekView');
+    press('MyWeekView', 'onOpen', { page: 'rotations', rotation: 3 });
+    expect(propsOf('RotationsView').initialRotationId).toBe(3);
+    expect(window.location.pathname).toBe('/rotations/3');
+    goToPage('Our Church Family', 'Church Calendar');
+    press('CalendarView', 'onOpenSignup', 8);
+    expect(propsOf('SignupsView').initialListId).toBe(8);
+    expect(window.location.pathname).toBe('/signups/8');
+  });
+
+  test('a page this person cannot open, or one the portal does not know, falls back to My Week at /', async () => {
+    at('/users');
+    mockApi();
+    const { unmount } = render(<App />);
+    expect(await screen.findByTestId('MyWeekView')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    unmount();
+
+    at('/no-such-page');
+    render(<App />);
+    expect(await screen.findByTestId('MyWeekView')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  test('an admin page\'s address opens it for an admin', async () => {
+    at('/users');
+    mockApi({ me: { user: ADMIN } });
+    render(<App />);
+    expect(await screen.findByTestId('UsersView')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/users');
+  });
+
+  test('an old page name lands on the page it became, on the right tab', async () => {
+    at('/songs');
+    mockApi();
+    render(<App />);
+    expect(await screen.findByTestId('UpcomingServiceView')).toBeInTheDocument();
+    expect(propsOf('UpcomingServiceView').tab).toBe('tracker');
+    await waitFor(() => expect(window.location.pathname).toBe('/upcoming'));
+  });
+
+  test('an email link shows the page it points at straight away, under that page\'s address, and counts it once', async () => {
+    at('/?page=calendar');
+    const fetchMock = mockApi();
+    render(<App />);
+    expect(await screen.findByTestId('CalendarView')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/calendar'));
+    expect(window.location.search).toBe('');
+    expect(usagePages(fetchMock)).toEqual(['calendar']);
+  });
+
+  test('going back to the admin\'s own view starts them on their own week', async () => {
+    mockApi({ me: { user: MEMBER, impersonatedBy: ADMIN } });
+    render(<App />);
+    await screen.findByTestId('MyWeekView');
+    goToPage('Our Church Family', 'Guests');
+    expect(window.location.pathname).toBe('/visitors');
+    press('ImpersonationBanner', 'onStopped', ADMIN);
+    expect(await screen.findByTestId('MyWeekView')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
   });
 });
 
