@@ -118,7 +118,8 @@ describe('Order of Worship', () => {
     const wednesday = await screen.findByRole('region', { name: /Wednesday Bible Study/ });
     fireEvent.click(within(wednesday).getByRole('button', { name: 'Submit this service' }));
     expect(await screen.findByRole('tab', { name: 'Submit a Service', selected: true })).toBeInTheDocument();
-    expect(screen.getByLabelText('Which service')).toHaveValue('2026-10-07|Wednesday Bible Study');
+    // React 19 can show the tab a render before the picker settles on the service.
+    await waitFor(() => expect(screen.getByLabelText('Which service')).toHaveValue('2026-10-07|Wednesday Bible Study'));
   });
 });
 

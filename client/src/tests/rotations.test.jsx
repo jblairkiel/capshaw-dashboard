@@ -260,20 +260,24 @@ describe('permanent links', () => {
     render(<RotationsView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Baby showers' }));
     await screen.findByRole('heading', { name: 'Baby showers' });
-    expect(window.location.search).toBe('?page=rotations&rotation=7');
+    expect(window.location.pathname).toBe('/rotations/7');
 
     fireEvent.click(screen.getByRole('button', { name: '← All rotations' }));
     await screen.findByRole('list', { name: 'Rotations' });
-    expect(window.location.search).toBe('?page=rotations');
+    expect(window.location.pathname).toBe('/rotations');
   });
 
-  test('a link opens straight on its rotation, and leaving the page takes the link back out', async () => {
+  test('a link opens straight on its rotation, keeping the page\'s place in the browser history', async () => {
     api();
+    window.history.replaceState({ idx: 3, key: 'k' }, '', '/rotations');
     const { unmount } = render(<RotationsView initialRotationId={7} />);
     expect(await screen.findByRole('heading', { name: 'Baby showers' })).toBeInTheDocument();
-    expect(window.location.search).toBe('?page=rotations&rotation=7');
+    expect(window.location.pathname).toBe('/rotations/7');
+    expect(window.history.state).toEqual({ idx: 3, key: 'k' });
+    // Leaving the page is the portal's to show in the address bar, not this page's.
     unmount();
-    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/rotations/7');
+    window.history.replaceState(null, '', '/');
   });
 
   test('Copy link copies the rotation\'s full address', async () => {
@@ -283,7 +287,7 @@ describe('permanent links', () => {
     render(<RotationsView initialRotationId={7} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/?page=rotations&rotation=7`);
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/rotations/7`);
   });
 
   test('a link to a rotation that has been deleted says so, with a way back', async () => {

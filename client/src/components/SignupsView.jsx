@@ -10,7 +10,7 @@ import DateInput, { FIELD_CLASS } from './DateInput';
 // free sign-ups where people write what they will bring, or both. Whoever
 // made it keeps it and can email about it; the Sign-Up Manager keeps every
 // one and sees the analytics. Each sign-up has its own permanent link,
-// /?page=signups&list=<id>. The server decides who may do what; the flags it
+// /signups/<id>. The server decides who may do what; the flags it
 // sends back only say which buttons to draw.
 
 const API = '/api/signups';
@@ -34,7 +34,7 @@ const clock = t => {
   const [h, m] = t.split(':').map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
-const listLink = id => `${window.location.origin}/?page=signups&list=${id}`;
+const listLink = id => `${window.location.origin}/signups/${id}`;
 
 function CopyLink({ id }) {
   const [state, setState] = useState('');
@@ -522,13 +522,10 @@ export default function SignupsView({ initialListId = null }) {
   // The address bar always holds the link to what is showing, so it can be
   // copied, bookmarked, or opened again.
   useEffect(() => {
-    const url = view.list ? `/?page=signups&list=${view.list}` : '/?page=signups';
-    try { window.history.replaceState(null, '', url); } catch { /* not in a browser */ }
+    const url = view.list ? `/signups/${view.list}` : '/signups';
+    // The history entry's own state is kept, so Back and Forward still work.
+    try { window.history.replaceState(window.history.state, '', url); } catch { /* not in a browser */ }
   }, [view]);
-  // Leaving the page takes its link back out, so a reload does not return here.
-  useEffect(() => () => {
-    try { window.history.replaceState(null, '', window.location.pathname); } catch { /* not in a browser */ }
-  }, []);
 
   const open = id => setView({ list: id });
   const toIndex = () => setView({ index: true });
