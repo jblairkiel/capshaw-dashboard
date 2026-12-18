@@ -92,6 +92,19 @@ describe('ContributionsView', () => {
     expect(screen.getByLabelText(/import csv/i)).toBeInTheDocument();
   });
 
+  test('on a phone the weekly entries scroll sideways rather than cutting off the Total or Edit', async () => {
+    mockApi();
+    render(<ContributionsView user={COUNTER} />);
+    await screen.findByText('Weekly entries');
+    const scroller = screen.getByTestId('contributions-table-scroll');
+    expect(scroller.className).toMatch(/overflow-x-auto/);
+    const table = within(scroller).getByRole('table');
+    expect(table.className).toMatch(/min-w-\[/);
+    expect(within(table).getByRole('columnheader', { name: 'Total' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Edit the week of 2026-06-07' })).toBeInTheDocument();
+  });
+
   test('an admin gets the write controls too', async () => {
     mockApi();
     render(<ContributionsView user={ADMIN} />);

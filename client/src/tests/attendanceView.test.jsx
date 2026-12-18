@@ -78,6 +78,26 @@ describe('the table', () => {
   });
 });
 
+describe('on a phone', () => {
+  test('the table scrolls sideways instead of cutting columns off, and the Bar column is left out', async () => {
+    mockApi();
+    render(<AttendanceView data={null} user={ATTENDANCE} />);
+    await screen.findByText('2026-06-03');
+    const scroller = screen.getByTestId('attendance-table-scroll');
+    expect(scroller.className).toMatch(/overflow-x-auto/);
+    const table = within(scroller).getByRole('table');
+    expect(table.className).toMatch(/min-w-\[/);
+    // The bar repeats the count, so on a phone it is hidden and screen readers skip it.
+    const bar = within(table).getByRole('columnheader', { name: 'Bar' });
+    expect(bar.className).toMatch(/(^| )hidden( |$)/);
+    expect(bar.className).toMatch(/sm:table-cell/);
+    const barCell = table.querySelector('tbody td[aria-hidden="true"]');
+    expect(barCell.className).toMatch(/(^| )hidden( |$)/);
+    // The Edit column has a name for screen readers.
+    expect(within(table).getByRole('columnheader', { name: 'Edit' })).toBeInTheDocument();
+  });
+});
+
 describe('correcting a record', () => {
   test('Edit opens the record and saving PATCHes it', async () => {
     const fetchMock = mockApi();
