@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DIRECTORY_FIELDS, PREFERENCE_LEVELS } from '../lib/worship';
+import { DIRECTORY_FIELDS, PREFERENCE_LEVELS, contactInputProps } from '../lib/worship';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
@@ -66,7 +66,7 @@ function ContactForm({ person, onSaved, disabled }) {
               </select>
             ) : (
               <input
-                type="text"
+                {...contactInputProps(f.key, { ownAddress: true })}
                 disabled={disabled}
                 value={form[f.key]}
                 placeholder={f.placeholder}

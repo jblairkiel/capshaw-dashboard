@@ -305,6 +305,10 @@ describe('DirectoryView — changing the directory', () => {
 
     expect(await screen.findByText('Add Member', { selector: 'h3' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('First Last')).toHaveValue('');
+    // Phone keyboards, and no autofill: this form is always someone else's details.
+    expect(screen.getByPlaceholderText('(256) 555-0100')).toHaveAttribute('type', 'tel');
+    expect(screen.getByPlaceholderText('35749')).toHaveAttribute('inputmode', 'numeric');
+    expect(screen.getByPlaceholderText('123 Main St')).toHaveAttribute('autocomplete', 'off');
   });
 
   test('editing a member opens their details', async () => {
