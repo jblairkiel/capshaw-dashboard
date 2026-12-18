@@ -6,7 +6,7 @@ on:
     branches: [phone-screenshots]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write   # commits the pictures back to this short-lived branch
 jobs:
   shots:
     runs-on: ubuntu-24.04   # Playwright 1.56 has no browsers for 26.04
@@ -32,3 +32,14 @@ jobs:
             tools/guides/output/phone-shots
             tools/guides/work/phone-shots/*.log
           retention-days: 14
+      # The pictures also go on this branch, so they can be fetched with git.
+      - name: Commit the pictures to this branch
+        if: always()
+        run: |
+          rm -rf phone-shots-pictures && mkdir phone-shots-pictures
+          cp -r tools/guides/output/phone-shots/. phone-shots-pictures/ || true
+          cp tools/guides/work/phone-shots/*.log phone-shots-pictures/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f phone-shots-pictures
+          git commit -m "Phone screenshots from run ${{ github.run_id }} [skip ci]" && git push || echo "nothing to commit"
