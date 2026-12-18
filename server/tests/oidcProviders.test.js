@@ -402,7 +402,7 @@ describe('the origin check', () => {
     app.use('/api', requireTrustedOrigin(['https://capshaw.jblairkiel.com'], {
       exceptions: { '/auth/apple/callback': ['https://appleid.apple.com'] },
     }));
-    app.post('/api/*', (req, res) => res.json({ ok: true }));
+    app.post('/api/{*rest}', (req, res) => res.json({ ok: true }));
     return app;
   }
 
