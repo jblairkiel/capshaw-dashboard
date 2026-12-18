@@ -246,6 +246,11 @@ jobs:
     needs: [test, image]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    # Shows each deploy, and a link to the live site, under Deployments on the
+    # repo page. No protection rules, so it deploys exactly as before.
+    environment:
+      name: production
+      url: https://capshaw.jblairkiel.com
 
     steps:
       - name: Deploy the container
