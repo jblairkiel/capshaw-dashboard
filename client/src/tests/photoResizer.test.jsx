@@ -34,7 +34,8 @@ describe('PhotoResizer', () => {
     expect(screen.getByText('· 2048 × 1536')).toBeTruthy();
     await waitFor(() => expect(choice('Medium')).toBeChecked());
     expect(await screen.findByText('Will upload at 1024 × 768 pixels, 180 KB.')).toBeTruthy();
-    expect(screen.getByAltText('Preview at the chosen size').getAttribute('src')).toMatch(/^blob:fake/);
+    // The preview URL is made in an effect after the size settles: a render later on React 19.
+    expect((await screen.findByAltText('Preview at the chosen size')).getAttribute('src')).toMatch(/^blob:fake/);
     expect(screen.getByText('· Suggested')).toBeTruthy();
   });
 
