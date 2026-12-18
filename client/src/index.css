@@ -179,6 +179,26 @@ html[data-motion="reduce"] .animate-spin {
   animation-iteration-count: infinite !important;
 }
 
+/* A pop-up's height. On a phone 90vh counts the part of the screen behind
+   the browser's address and tool bars, so the bottom of a tall pop-up (its
+   Save button) sat out of reach; dvh counts only what is showing. Browsers
+   that don't know dvh keep vh. Scrolling inside it stops at its
+   ends rather than moving the page behind. */
+@layer utilities {
+  .popup-fit {
+    max-height: 90vh;
+    overscroll-behavior: contain;
+  }
+  .popup-fit-tall {
+    max-height: 92vh;
+    overscroll-behavior: contain;
+  }
+  @supports (height: 100dvh) {
+    .popup-fit { max-height: 90dvh; }
+    .popup-fit-tall { max-height: 92dvh; }
+  }
+}
+
 /* High contrast: a clear ring on whatever the keyboard is on. */
 html[data-theme="contrast"] :focus-visible {
   outline: 3px solid #000;

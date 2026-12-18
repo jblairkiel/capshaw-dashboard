@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { ScrollLock } from '../lib/scrollLock';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
@@ -143,7 +144,8 @@ function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+      <ScrollLock />
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg popup-fit flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="font-semibold text-church-navy">{isNew ? 'Add Member' : 'Edit Member'}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
@@ -209,7 +211,8 @@ function FamilyPhotoModal({ family, onSaved, onClose }) {
   const person = family.members.find(m => m.has_family_photo) ?? family.members[0];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+      <ScrollLock />
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg popup-fit flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="font-semibold text-church-navy">{family.familyName} Family photo</h3>
           <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">

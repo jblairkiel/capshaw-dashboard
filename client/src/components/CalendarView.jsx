@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { ScrollLock } from '../lib/scrollLock';
 import { hasAnyArea } from '../lib/roles';
 import EventComments from './EventComments';
 import DateInput from './DateInput';
@@ -104,9 +105,10 @@ function EventModal({ event, onSaved, onClose, onDeleted }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <ScrollLock />
       <div
         onClick={e => e.stopPropagation()}
-        className="bg-white rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 space-y-4"
+        className="bg-white rounded-xl w-full max-w-md popup-fit overflow-y-auto p-5 space-y-4"
       >
         <form onSubmit={submit} className="space-y-4">
           <h3 className="font-semibold text-church-navy">{isNew ? 'New event' : 'Edit event'}</h3>
@@ -202,11 +204,12 @@ function EventModal({ event, onSaved, onClose, onDeleted }) {
 function EventDetail({ event, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <ScrollLock />
       <div
         role="dialog"
         aria-label={event.title}
         onClick={e => e.stopPropagation()}
-        className="bg-white rounded-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 space-y-4"
+        className="bg-white rounded-xl w-full max-w-md popup-fit overflow-y-auto p-5 space-y-4"
       >
         <div>
           <h3 className="font-semibold text-church-navy">{event.title}</h3>
