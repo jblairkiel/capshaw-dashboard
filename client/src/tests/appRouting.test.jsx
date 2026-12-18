@@ -547,7 +547,8 @@ describe('App — links from emails', () => {
     render(<App />);
     await screen.findByTestId(view);
     expect(propsOf(view)).toMatchObject(expected);
-    expect(window.location.search).toBe('');
+    // The address is rewritten in an effect, which React 19 can run a moment later.
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   test('an admin following a link to an admin page lands on it', async () => {

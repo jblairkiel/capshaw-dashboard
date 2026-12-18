@@ -272,7 +272,7 @@ describe('permanent links', () => {
     window.history.replaceState({ idx: 3, key: 'k' }, '', '/rotations');
     const { unmount } = render(<RotationsView initialRotationId={7} />);
     expect(await screen.findByRole('heading', { name: 'Baby showers' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/rotations/7');
+    await waitFor(() => expect(window.location.pathname).toBe('/rotations/7'));
     expect(window.history.state).toEqual({ idx: 3, key: 'k' });
     // Leaving the page is the portal's to show in the address bar, not this page's.
     unmount();
