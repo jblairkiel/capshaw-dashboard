@@ -289,7 +289,7 @@ export default function MemberMap() {
       {!configured ? (
         <>
           <p className="text-sm text-gray-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            The map is not set up yet{canKeep ? ': it needs a Google Maps key in the server settings (README, Member Map).' : '.'}{' '}
+            The map is not set up yet{canKeep ? ': it needs a Google Maps key in the server settings (docs/members.md, Member Map).' : '.'}{' '}
             Until then, each home below opens in Google Maps.
           </p>
           {households.length > 0 && <HouseholdList households={households} />}

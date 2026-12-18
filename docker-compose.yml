@@ -30,7 +30,7 @@ services:
     init: true
 
     # Everything the app is configured with. See .env.example for what each one
-    # is for, and README → Environment Variables for the full list.
+    # is for, and docs/development.md → Environment Variables for the full list.
     env_file:
       - .env
 

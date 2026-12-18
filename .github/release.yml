@@ -1,0 +1,17 @@
+# How GitHub groups the notes it writes for a release, by pull request label.
+changelog:
+  exclude:
+    labels: [invalid, duplicate, wontfix]
+  categories:
+    - title: Security
+      labels: [security]
+    - title: New and improved
+      labels: [enhancement, usability]
+    - title: Fixes
+      labels: [bug]
+    - title: Docs
+      labels: [documentation]
+    - title: Dependency updates
+      labels: [dependencies, github_actions]
+    - title: Other changes
+      labels: ["*"]

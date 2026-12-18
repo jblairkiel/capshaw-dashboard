@@ -32,6 +32,7 @@ client/coverage
 server/tests
 client/src/tests
 README.md
+docs
 ecosystem.config.js
 # Guide recording, and whatever a local run left in its work folder
 tools

@@ -1,0 +1,23 @@
+name: Feature idea
+description: Something the portal could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this help with
+      description: Who needs it, and what they do today instead.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What the portal would do.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Where it fits
+      description: Which page or tab, if you know.

@@ -297,12 +297,12 @@ jobs:
               echo "::error::Docker is not installed on this host."
               echo "This deploy runs the app as a container. Install Docker and"
               echo "migrate the data once, then deploys work from here on:"
-              echo "  README → Moving an existing droplet from PM2 to the container"
+              echo "  docs/deployment.md → Moving an existing droplet from PM2 to the container"
               exit 1
             fi
             if ! docker compose version >/dev/null 2>&1; then
               echo "::error::Docker is installed but the compose plugin is not."
-              echo "Install docker-compose-plugin — see the README section above."
+              echo "Install docker-compose-plugin — see the docs/deployment.md section above."
               exit 1
             fi
             # Docker installs as root-only. Until the deploy user is in the
