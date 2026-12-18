@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { ScrollLock } from '../lib/scrollLock';
 import SampleDataPanel from './SampleDataPanel';
 import DateInput, { MonthInput } from './DateInput';
 import { isoFromMonthDay, monthDayOf, monthLabelOf } from '../lib/dates';
@@ -173,7 +174,8 @@ function RowModal({ tableKey, def, row, onSave, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+      <ScrollLock />
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg popup-fit flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h3 className="font-semibold text-church-navy">{isNew ? `Add ${def.label}` : `Edit ${def.label}`}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">

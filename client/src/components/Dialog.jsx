@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
+import { useScrollLock } from '../lib/scrollLock';
 
 // A plain modal: a titled panel over a dimmed page. Used wherever a side
 // errand — a roster request, a guest's history — would otherwise push the
 // thing somebody came to the page for further down the screen.
 export default function Dialog({ title, subtitle, onClose, children, width = 'max-w-2xl' }) {
+  useScrollLock();
   useEffect(() => {
     const onKey = e => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
@@ -15,7 +17,7 @@ export default function Dialog({ title, subtitle, onClose, children, width = 'ma
       className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-4 overflow-y-auto"
       onClick={e => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className={`bg-white rounded-xl shadow-2xl w-full ${width} my-4 sm:my-0 sm:max-h-[90vh] flex flex-col`}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`bg-white rounded-xl shadow-2xl w-full ${width} my-4 sm:my-0 sm:popup-fit flex flex-col`}>
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-gray-100">
           <div className="min-w-0">
             <h3 className="font-semibold text-church-navy">{title}</h3>
@@ -27,7 +29,7 @@ export default function Dialog({ title, subtitle, onClose, children, width = 'ma
             </svg>
           </button>
         </div>
-        <div className="px-5 py-4 overflow-y-auto">{children}</div>
+        <div className="px-5 py-4 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );
