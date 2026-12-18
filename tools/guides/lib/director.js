@@ -138,8 +138,22 @@ class Director {
   async menu(item) {
     await this.click(this.phone.locator('button[aria-controls="mobile-nav-panel"]'), { ms: 550 });
     await sleep(500);
+    await this.openMenuGroup(item);
     await this.click(this.phone.locator('#mobile-nav-panel').getByRole('button', { name: item, exact: true }), { ms: 550 });
     await sleep(900);
+  }
+
+  // The menu opens with only the current page's group unfolded. When the page
+  // wanted is in another group, tap that group's heading first.
+  async openMenuGroup(item) {
+    const panel  = this.phone.locator('#mobile-nav-panel');
+    const target = panel.getByRole('button', { name: item, exact: true });
+    if (await target.isVisible()) return;
+    const group = panel.locator('[data-nav-group]').filter({
+      has: this.phone.getByRole('button', { name: item, exact: true, includeHidden: true }),
+    });
+    await this.click(group.locator('button[aria-expanded]').first(), { ms: 450 });
+    await sleep(400);
   }
 
   // A finger dragging up the screen while the page scrolls under it.

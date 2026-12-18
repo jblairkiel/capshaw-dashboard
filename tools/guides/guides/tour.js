@@ -204,6 +204,7 @@ module.exports = {
         await d.hold(1500);
         await d.click(phone.locator('button[aria-controls="mobile-nav-panel"]'));
         await d.hold(1400);
+        await d.openMenuGroup('Member Match');
         await d.click(phone.locator('#mobile-nav-panel').getByRole('button', { name: 'Member Match', exact: true }), { ms: 700 });
         await d.sleep(900);
 
