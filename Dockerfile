@@ -86,7 +86,7 @@ COPY server/ ./server/
 # compromise inside the container is not root inside the container. The data
 # directory is created and handed over here; a named volume mounted over it
 # inherits this ownership, while a bind mount from the host keeps the host's,
-# which is why the README says to chown it.
+# which is why docs/deployment.md says to chown it.
 RUN mkdir -p /data /data/uploads && chown -R node:node /data /app
 USER node
 
