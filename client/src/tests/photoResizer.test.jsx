@@ -69,7 +69,8 @@ describe('PhotoResizer', () => {
     undo = stubPhotoResizing();
     open();
     await screen.findByText(/Will upload at/);
-    const preview = screen.getByAltText('Preview at the chosen size');
+    // React 19 can draw the preview a moment after the size line, so wait for it too.
+    const preview = await screen.findByAltText('Preview at the chosen size');
     expect(preview.className).toContain('object-contain');
     fireEvent.click(screen.getByLabelText('Show actual pixels'));
     expect(preview.className).toContain('max-w-none');
