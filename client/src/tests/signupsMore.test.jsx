@@ -83,13 +83,17 @@ describe('the list of sign-ups', () => {
     expect(await screen.findByText('Sign-ups are down')).toBeInTheDocument();
   });
 
-  test('leaving the page takes its link out of the address bar', async () => {
+  test('the list of sign-ups has its own address, keeping the page\'s place in the browser history', async () => {
+    window.history.replaceState({ idx: 2, key: 'k' }, '', '/signups/9');
     mockApi([index([])]);
     const { unmount } = render(<SignupsView />);
     await screen.findByText(/No sign-ups coming up/);
-    expect(window.location.search).toBe('?page=signups');
+    expect(window.location.pathname).toBe('/signups');
+    expect(window.history.state).toEqual({ idx: 2, key: 'k' });
+    // Leaving the page is the portal's to show in the address bar, not this page's.
     unmount();
-    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/signups');
+    window.history.replaceState(null, '', '/');
   });
 });
 
@@ -139,7 +143,7 @@ describe('the link', () => {
     render(<SignupsView initialListId={1} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
     expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/?page=signups&list=1`);
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/signups/1`);
     delete navigator.clipboard;
   });
 
@@ -149,7 +153,7 @@ describe('the link', () => {
     render(<SignupsView initialListId={1} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
     const box = await screen.findByRole('textbox', { name: 'Link to this sign-up' });
-    expect(box.value).toBe(`${window.location.origin}/?page=signups&list=1`);
+    expect(box.value).toBe(`${window.location.origin}/signups/1`);
     fireEvent.focus(box);
     delete navigator.clipboard;
   });

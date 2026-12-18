@@ -197,7 +197,7 @@ describe('one rotation', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
     const box = await screen.findByRole('textbox', { name: 'Link to this rotation' });
     fireEvent.focus(box);
-    expect(box.value).toBe(`${window.location.origin}/?page=rotations&rotation=7`);
+    expect(box.value).toBe(`${window.location.origin}/rotations/7`);
     delete navigator.clipboard;
   });
 });

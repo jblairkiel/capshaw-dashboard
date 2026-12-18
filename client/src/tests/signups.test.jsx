@@ -58,7 +58,7 @@ describe('sign-ups', () => {
 
     fireEvent.click(within(coming).getByRole('button', { name: /Fellowship meal/ }));
     expect(await screen.findByRole('heading', { name: 'Fellowship meal' })).toBeInTheDocument();
-    expect(window.location.search).toBe('?page=signups&list=1');
+    expect(window.location.pathname).toBe('/signups/1');
   });
 
   test('a permanent link opens the sign-up straight away', async () => {
@@ -134,7 +134,7 @@ describe('sign-ups', () => {
       dates: [{ date: '2026-11-02' }, { date: '2026-11-04' }],
       items: [{ label: 'Bring dinner', needed: '1' }],
     });
-    expect(window.location.search).toBe('?page=signups&list=7');
+    expect(window.location.pathname).toBe('/signups/7');
   });
 
   test('whoever made it previews an email with their own words before sending it', async () => {

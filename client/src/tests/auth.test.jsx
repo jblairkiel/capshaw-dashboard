@@ -211,7 +211,7 @@ describe('App — deep links from generated emails', () => {
     expect(window.location.search).toBe('');
   });
 
-  test('?page=rotations&rotation=5 opens that rotation, and its link stays in the address bar', async () => {
+  test('?page=rotations&rotation=5 opens that rotation, under the rotation\'s own address', async () => {
     window.history.replaceState(null, '', '/?page=rotations&rotation=5');
     const rotation = {
       id: 5, name: 'Baby shower hosts', description: '', active: true, canRun: false, canManage: false,
@@ -228,7 +228,8 @@ describe('App — deep links from generated emails', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Baby shower hosts' })).toBeInTheDocument();
-    expect(window.location.search).toBe('?page=rotations&rotation=5');
+    expect(window.location.pathname).toBe('/rotations/5');
+    expect(window.location.search).toBe('');
   });
 
   test('an unknown ?page falls back to the default tab rather than a blank one', async () => {

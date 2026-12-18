@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Header from './components/Header';
 import CalendarView from './components/CalendarView';
 import AttendanceView from './components/AttendanceView';
@@ -175,9 +175,10 @@ function canOpenPage(user, page) {
 }
 
 // A generated email points here with ?page=&group=&event=&workflow=&plan=&guest=&game=&tab=&date=&service= (see
-// server/mail/notify.js). Read once on load and then the URL is stripped, so
-// a later remount — impersonation starting or stopping, say — does not jump
-// the person back to the same link a second time.
+// server/mail/notify.js). Read once on load and then swapped for the page's
+// own address (see pathFor), so a later remount — impersonation starting or
+// stopping, say — does not jump the person back to the same link a second
+// time.
 function deepLinkFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const asked = params.get('page');
@@ -214,6 +215,32 @@ function deepLinkFromUrl() {
     year:       /^\d{4}$/.test(params.get('year') || '') ? Number(params.get('year')) : null,
     // Only a known tab name is kept; anything else opens the page's first.
     tab:        alias ? alias.tab : (/^[a-z-]{1,20}$/.test(params.get('tab') || '') ? params.get('tab') : null),
+  };
+}
+
+// Every page has its own address — /directory, /calendar, /signups/12 — so the
+// browser's Back button moves between pages instead of leaving the portal,
+// and a page can be refreshed, bookmarked or shared. My Week is the front
+// page, at /. Sign-ups and rotations carry the one they are showing.
+const PAGES_WITH_ID = new Set(['signups', 'rotations']);
+
+function pathFor(page, id = null) {
+  if (page === 'my-week') return '/';
+  return id && PAGES_WITH_ID.has(page) ? `/${page}/${id}` : `/${page}`;
+}
+
+// The page an address points at, or null for one the portal does not know.
+// An old page name that became a tab ("songs") still arrives on its tab.
+function routeFromPath(pathname) {
+  const [first = '', second] = pathname.split('/').filter(Boolean);
+  if (!first) return { page: 'my-week', tab: null, id: null };
+  if (!ALL_TAB_IDS.has(first)) return null;
+  const alias = PAGE_ALIASES[first];
+  const n = Number(second);
+  return {
+    page: alias ? alias.page : first,
+    tab:  alias ? alias.tab : null,
+    id:   Number.isInteger(n) && n > 0 ? n : null,
   };
 }
 
@@ -287,37 +314,71 @@ function NavDropdown({ group, activeTab, onSelect }) {
 
 
 function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   // Read once, on the very first render, and only ever consumed from here on —
   // clicking anywhere else in the nav after landing must behave exactly like
   // it always has.
   const [deepLink] = useState(deepLinkFromUrl);
-  // Everyone lands on their own week; a link from an email still lands where it
-  // points, unless it points at a page this person cannot use.
-  const [activeTab,   setActiveTab]   = useState(() => (deepLink && canOpenPage(user, deepLink.page) ? deepLink.page : 'my-week'));
+  // Until the email's ?page= address has been swapped for the page's own
+  // address, the email link decides which page shows, so the page it points
+  // at is the first thing drawn.
+  const firstKey = useRef(location.key);
+  const fromLink = deepLink && location.key === firstKey.current ? deepLink : null;
+  const route = fromLink
+    ? { page: fromLink.page, tab: null, id: fromLink.page === 'signups' ? fromLink.list : fromLink.page === 'rotations' ? fromLink.rotation : null }
+    : routeFromPath(location.pathname);
+  // Everyone lands on their own week; a link from an email or a page's
+  // address still lands where it points, unless it points at a page this
+  // person cannot use.
+  const activeTab = route && canOpenPage(user, route.page) ? route.page : 'my-week';
+  const focusId   = activeTab === route?.page ? route.id : null;
   const [upcomingTab, setUpcomingTab] = useState(deepLink?.page === 'upcoming' && deepLink.tab || 'order');
   const [rosterTab,   setRosterTab]   = useState(deepLink?.page === 'service-roster' && deepLink.tab || 'scheduled');
-  // Which sign-up the Sign-Ups page opens on: its permanent link, or one
-  // clicked on the calendar. Moving between pages any other way clears it.
-  const [signupFocus, setSignupFocus] = useState(deepLink?.page === 'signups' ? deepLink.list : null);
-  // Likewise the rotation the Rotations page opens on: its permanent link.
-  const [rotationFocus, setRotationFocus] = useState(deepLink?.page === 'rotations' ? deepLink.rotation : null);
+  // Which sign-up the Sign-Ups page opens on, and likewise which rotation the
+  // Rotations page opens on: the one in the address.
+  const signupFocus   = activeTab === 'signups' ? focusId : null;
+  const rotationFocus = activeTab === 'rotations' ? focusId : null;
+
+  // Moving to a page adds it to the browser's history, so Back returns to the
+  // page before. Choosing the page already showing adds nothing.
+  const go = useCallback((page, id = null) => {
+    const path = pathFor(page, id);
+    navigate(path, { replace: path === location.pathname });
+  }, [navigate, location.pathname]);
   // Every way of moving between pages goes through here, so a page that became
   // a tab ("songs", "order") still arrives where it should.
   const goTo = useCallback(id => {
     const alias = PAGE_ALIASES[id];
     if (alias?.page === 'upcoming') setUpcomingTab(alias.tab);
     if (alias?.page === 'service-roster') setRosterTab(alias.tab);
-    setActiveTab(alias ? alias.page : id);
-    setSignupFocus(null);
-    setRotationFocus(null);
-  }, []);
-  const openSignup = useCallback(id => { setActiveTab('signups'); setSignupFocus(id); }, []);
+    go(alias ? alias.page : id);
+  }, [go]);
+  const openSignup = useCallback(id => go('signups', id), [go]);
+  // Going back to their own view starts the admin over on their own week, as
+  // it always has, rather than on a page they opened as somebody else.
+  const stopViewingAs = useCallback(admin => {
+    navigate('/');
+    onStoppedImpersonating(admin);
+  }, [navigate, onStoppedImpersonating]);
   // My Week opens the page a row came from, on that sign-up or rotation when it has one.
   const openFromWeek = useCallback(({ page, list, rotation }) => {
-    goTo(page);
-    if (list) setSignupFocus(list);
-    if (rotation) setRotationFocus(rotation);
-  }, [goTo]);
+    if (page === 'signups' && list) go('signups', list);
+    else if (page === 'rotations' && rotation) go('rotations', rotation);
+    else goTo(page);
+  }, [go, goTo]);
+
+  // The address always names the page showing: an email's ?page= link, an
+  // old page name, or a page this person cannot open is swapped, without a
+  // new history entry, for the address of the page they actually see.
+  useEffect(() => {
+    if (!fromLink && route?.tab) {
+      if (route.page === 'upcoming') setUpcomingTab(route.tab);
+      if (route.page === 'service-roster') setRosterTab(route.tab);
+    }
+    const want = pathFor(activeTab, focusId);
+    if (fromLink || location.pathname !== want) navigate(want, { replace: true });
+  }, [fromLink, route?.tab, route?.page, activeTab, focusId, location.pathname, navigate]);
   const [siteData,    setSiteData]    = useState(null);
   // The welcome tour, when somebody asks to take it from the menu or How It Works.
   const [tourRequest, setTourRequest] = useState(null);
@@ -333,11 +394,6 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
     }).catch(() => {});
   }, [activeTab, user, impersonatedBy]);
 
-  useEffect(() => {
-    // The sign-ups and rotations pages keep their own permanent links in the
-    // address bar.
-    if (deepLink && !['signups', 'rotations'].includes(deepLink.page)) window.history.replaceState(null, '', window.location.pathname);
-  }, [deepLink]);
   const [updating,    setUpdating]    = useState(false);
   const [updateError,    setUpdateError]    = useState('');
   const [updateWarnings, setUpdateWarnings] = useState([]);
@@ -388,7 +444,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
   return (
     <div className="min-h-screen bg-church-cream flex flex-col">
       {impersonatedBy && (
-        <ImpersonationBanner user={user} impersonatedBy={impersonatedBy} onStopped={onStoppedImpersonating} />
+        <ImpersonationBanner user={user} impersonatedBy={impersonatedBy} onStopped={stopViewingAs} />
       )}
       {/* The bell opens whatever it mentions, which is why the header needs
           to be able to change the tab. */}
