@@ -1,0 +1,5 @@
+Capshaw Dashboard API running on http://localhost:3101
+[scraper] No cached data — running initial scrape…
+[mail] TEST MODE — all mail is redirected to jblairkiel@gmail.com
+[mail] 1 message(s) queued; SMTP_HOST is not set so none were sent
+[records] reminder: 18 missing, sent to 1
