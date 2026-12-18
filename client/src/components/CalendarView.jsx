@@ -3,6 +3,7 @@ import { ScrollLock } from '../lib/scrollLock';
 import { hasAnyArea } from '../lib/roles';
 import EventComments from './EventComments';
 import DateInput from './DateInput';
+import { useIsNarrow } from '../lib/useMediaQuery';
 
 // The calendar is a view over announcements, not a store of its own. Anything
 // with an event_date shows up here, and adding or editing a day writes back to
@@ -51,6 +52,20 @@ function buildWeeks(year, month) {
   const weeks = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
+}
+
+// Opens the event as a calendar file, which a phone offers to add to its own
+// calendar app (and a computer to its calendar program).
+function AddToCalendar({ event }) {
+  if (!event?.id || !event.event_date) return null;
+  return (
+    <a
+      href={`${API}/${event.id}/calendar.ics`}
+      className="inline-flex items-center gap-1.5 text-sm px-4 py-2 rounded-lg border border-gray-200 text-church-navy hover:bg-gray-50"
+    >
+      📅 Add to my calendar
+    </a>
+  );
 }
 
 const BLANK = { type: 'event', title: '', body: '', event_date: '', event_time: '', location: '', priority: 'normal', active: 1 };
@@ -184,6 +199,8 @@ function EventModal({ event, onSaved, onClose, onDeleted }) {
             another one leaves the browser unable to tell which is meant to
             handle a submit, so posting a comment fell through to a native page
             reload instead of ever reaching the server. */}
+        {!isNew && event.active ? <AddToCalendar event={event} /> : null}
+
         {!isNew && (
           <div className="pt-4 border-t border-gray-100">
             <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Comments</p>
@@ -227,11 +244,83 @@ function EventDetail({ event, onClose }) {
           <EventComments subjectType="announcement" subjectId={event.id} />
         </div>
 
-        <button onClick={onClose} className="text-sm px-4 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
-          Close
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {event.active ? <AddToCalendar event={event} /> : null}
+          <button onClick={onClose} className="text-sm px-4 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
+            Close
+          </button>
+        </div>
       </div>
     </div>
+  );
+}
+
+// ─── The month as a list, for phones ──────────────────────────────────────────
+//
+// Seven columns on a phone leave each day about 50px wide, too narrow to read
+// an event's name. So a narrow screen gets the month's days that have
+// something on them, one under another, each event full width.
+
+function shortDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function MonthList({ year, month, byDate, signupsByDate, today, onOpenEvent, onOpenSignup }) {
+  const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  const days = [...new Set([...byDate.keys(), ...signupsByDate.keys()])]
+    .filter(k => k.startsWith(prefix))
+    .sort();
+
+  if (days.length === 0) {
+    return <div className="card text-sm text-gray-500 text-center py-10">Nothing on the calendar this month.</div>;
+  }
+
+  return (
+    <ol className="space-y-3" aria-label="Events this month">
+      {days.map(key => {
+        const isToday = key === today;
+        return (
+          <li key={key} className={`bg-white rounded-xl border shadow-sm overflow-hidden ${isToday ? 'border-church-gold' : 'border-gray-100'}`}>
+            <h4 className={`px-4 py-2 text-sm font-semibold ${isToday ? 'bg-church-gold/10 text-church-navy' : 'bg-gray-50/60 text-gray-700'}`}>
+              {shortDay(key)}{isToday && <span className="ml-2 text-xs font-medium text-church-navy">Today</span>}
+            </h4>
+            <div className="divide-y divide-gray-100">
+              {(byDate.get(key) || []).map(ev => (
+                <button
+                  key={ev.id}
+                  onClick={() => onOpenEvent(ev)}
+                  className={`block w-full text-left px-4 py-3 hover:bg-gray-50 ${!ev.active ? 'text-gray-400' : ''}`}
+                >
+                  <span className={`block text-sm font-medium ${!ev.active ? 'line-through' : ev.priority === 'urgent' ? 'text-red-700' : 'text-church-navy'}`}>
+                    {ev.title}
+                  </span>
+                  {(ev.event_time || ev.location) && (
+                    <span className="block text-xs text-gray-500 mt-0.5">
+                      {[ev.event_time, ev.location].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </button>
+              ))}
+              {(signupsByDate.get(key) || []).map(s => (
+                <button
+                  key={`signup-${s.dateId}`}
+                  onClick={() => onOpenSignup(s)}
+                  className={`block w-full text-left px-4 py-3 hover:bg-gray-50 ${s.closed ? 'text-gray-400' : ''}`}
+                >
+                  <span className="block text-sm">
+                    <span className="font-medium">Sign-up:</span> {s.title}
+                  </span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    {[s.time, s.closed ? 'Closed' : s.stillNeeded > 0 ? `${s.stillNeeded} still needed` : s.needed ? 'Filled' : null].filter(Boolean).join(' · ')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -255,6 +344,8 @@ export default function CalendarView({ user, onOpenSignup }) {
   // The calendar and the announcement board are the same rows seen two ways,
   // so either area may keep a dated event up to date.
   const canEdit = hasAnyArea(user, ['calendar', 'announcements']);
+  // A phone gets the month as a list (MonthList) instead of the grid.
+  const narrow = useIsNarrow();
 
   const load = useCallback(async () => {
     setError('');
@@ -354,6 +445,16 @@ export default function CalendarView({ user, onOpenSignup }) {
         <div className="flex items-center justify-center py-16">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-church-gold" />
         </div>
+      ) : narrow ? (
+        <MonthList
+          year={year}
+          month={month}
+          byDate={byDate}
+          signupsByDate={signupsByDate}
+          today={today}
+          onOpenEvent={ev => (canEdit ? setModal(ev) : setReading(ev))}
+          onOpenSignup={openSignup}
+        />
       ) : (
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="grid grid-cols-7 border-b border-gray-100 bg-gray-50/60">
