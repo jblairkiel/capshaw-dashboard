@@ -181,7 +181,7 @@ describe('AnnouncementsDisplay', () => {
 
       // The default dwell is eight seconds
       await act(async () => { vi.advanceTimersByTime(8000); });
-      expect(screen.getByText('Second')).toBeInTheDocument();
+      expect(await screen.findByText('Second')).toBeInTheDocument();
 
       fireEvent.click(screen.getByText('8s').closest('div').querySelector('button:last-child'));
       await act(async () => { vi.advanceTimersByTime(30000); });
