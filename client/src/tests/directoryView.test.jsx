@@ -419,8 +419,9 @@ describe('DirectoryView — syncing from the church site', () => {
 
     expect(await screen.findByText('Sync complete')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/members/update', expect.objectContaining({ method: 'POST' }));
-    expect(screen.getByPlaceholderText(/Search name, address/i)).toHaveValue('');
-    expect(screen.getByText('Harris Family')).toBeInTheDocument();
+    // React 19 can show the message a moment before the list reloads.
+    await waitFor(() => expect(screen.getByPlaceholderText(/Search name, address/i)).toHaveValue(''));
+    expect(await screen.findByText('Harris Family')).toBeInTheDocument();
   });
 
   test('reports a sync that failed', async () => {

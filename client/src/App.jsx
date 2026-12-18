@@ -333,8 +333,11 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
   // person cannot use.
   const activeTab = route && canOpenPage(user, route.page) ? route.page : 'my-week';
   const focusId   = activeTab === route?.page ? route.id : null;
-  const [upcomingTab, setUpcomingTab] = useState(deepLink?.page === 'upcoming' && deepLink.tab || 'order');
-  const [rosterTab,   setRosterTab]   = useState(deepLink?.page === 'service-roster' && deepLink.tab || 'scheduled');
+  // An old page name in the address ("/songs") opens on its tab from the first
+  // render, so the page never draws its default tab first and then switches.
+  const firstTab = page => (deepLink?.page === page && deepLink.tab) || (route?.page === page && route.tab) || null;
+  const [upcomingTab, setUpcomingTab] = useState(() => firstTab('upcoming') || 'order');
+  const [rosterTab,   setRosterTab]   = useState(() => firstTab('service-roster') || 'scheduled');
   // Which sign-up the Sign-Ups page opens on, and likewise which rotation the
   // Rotations page opens on: the one in the address.
   const signupFocus   = activeTab === 'signups' ? focusId : null;
