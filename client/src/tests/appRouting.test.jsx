@@ -63,6 +63,23 @@ vi.mock('../components/MyWeekView',               () => stubbed('MyWeekView'));
 vi.mock('../components/WelcomeTour',              () => stubbed('WelcomeTour'));
 vi.mock('../components/TourReportView',           () => stubbed('TourReportView'));
 vi.mock('../components/NotificationsBell',        () => stubbed('NotificationsBell'));
+// App fetches each page's file the first time it is opened (lib/lazyPage.js).
+// Here every page is a stub that is already loaded, so each one is handed to
+// React as soon as it has arrived and a page shows on the same render that
+// opens it, as these tests expect. lazyPage.test.jsx covers the real loading,
+// and auth.test.jsx covers App with it.
+vi.mock('../lib/lazyPage', async importOriginal => {
+  const real = await importOriginal();
+  const { lazy } = await import('react');
+  return {
+    ...real,
+    lazyPage: loader => {
+      let loaded = null;
+      const arriving = loader().then(mod => { loaded = mod; return mod; });
+      return lazy(() => (loaded ? { then: done => done(loaded) } : arriving));
+    },
+  };
+});
 
 const propsOf = name => JSON.parse(within(screen.getByTestId(name)).getByText(/^\{/).textContent);
 const press = (name, prop, ...args) => {

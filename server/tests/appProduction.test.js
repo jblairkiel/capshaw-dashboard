@@ -79,3 +79,45 @@ test('only the production site is allowed as a cross-origin caller', async () =>
 test('one proxy hop is trusted, so the visitor\'s own address is the one seen', () => {
   expect(app.get('trust proxy')).toBe(1);
 });
+
+// The built scripts and styles have content fingerprints in their names
+// (client/vite.config.js), so they may be kept for a year; a missing one is a
+// 404, never the portal's page, so a stale tab's page file fails cleanly.
+describe('the built scripts and styles', () => {
+  const fs = require('fs');
+  const assetsDir = path.join(clientDist, 'assets');
+  const name = `cache-test-${process.pid}.js`;
+  const file = path.join(assetsDir, name);
+  let madeDirs = [];
+
+  beforeAll(() => {
+    for (const dir of [clientDist, assetsDir]) {
+      if (!fs.existsSync(dir)) { fs.mkdirSync(dir); madeDirs.push(dir); }
+    }
+    fs.writeFileSync(file, 'export default 1;\n');
+  });
+
+  afterAll(() => {
+    fs.rmSync(file, { force: true });
+    for (const dir of madeDirs.reverse()) fs.rmdirSync(dir);
+  });
+
+  test('are served with a year-long, unchanging cache', async () => {
+    const res = await request(app).get(`/assets/${name}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/javascript/);
+    expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+
+  test('a name that is not there is a 404, not the portal page', async () => {
+    const res = await request(app).get('/assets/UpcomingServiceView-gone1234.js');
+    expect(res.status).toBe(404);
+    expect(res.text).not.toBe('<!-- index.html -->');
+    expect(sent).toEqual([]);
+  });
+
+  test('are rate limited like every other static file', async () => {
+    const res = await request(app).get(`/assets/${name}`);
+    expect(res.headers['ratelimit-limit']).toBe('3000');
+  });
+});

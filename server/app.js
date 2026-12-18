@@ -246,6 +246,16 @@ function createApp() {
       legacyHeaders: false,
       message: { success: false, error: 'Too many requests. Please wait a few minutes and try again.' },
     });
+    // The built scripts and styles carry a fingerprint of their contents in
+    // their names, so a name never changes meaning: phones may keep them for
+    // a year without asking again. A name that is not there (an old page file
+    // a tab open since the last release asks for) is a plain 404 rather than
+    // the portal's page, so the app can tell it failed and offer a reload.
+    app.use('/assets', staticRateLimit, express.static(path.join(clientDist, 'assets'), {
+      immutable: true,
+      maxAge: '365d',
+      fallthrough: false,
+    }));
     app.use(staticRateLimit, express.static(clientDist));
     // The privacy policy and terms of service (client/public/*.html), at the
     // short addresses given to Google and Facebook. They are public, like
