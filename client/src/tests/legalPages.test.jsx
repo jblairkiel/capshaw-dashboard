@@ -32,9 +32,15 @@ describe('privacy policy', () => {
     expect(privacy).toMatch(/Deleting your account/);
   });
 
-  test('says what Google and Facebook share with us', () => {
-    expect(privacy).toMatch(/sign in with Google or Facebook/);
-    expect(privacy).toMatch(/name, your\s+email address, a link to your profile picture/);
+  test('says what the sign-in services share with us', () => {
+    expect(privacy).toMatch(/sign in with Google, Facebook, Yahoo, Microsoft or Apple/);
+    expect(privacy).toMatch(/your name, your email address and an account number/);
+    expect(privacy).toMatch(/Google, Facebook and Yahoo also share a link to your profile picture/);
+  });
+
+  test('says what the portal records about its own use', () => {
+    expect(privacy).toMatch(/How you use the portal/);
+    expect(privacy).not.toMatch(/do not use analytics/i);
   });
 });
 
