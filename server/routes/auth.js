@@ -9,6 +9,7 @@ const {
 } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
 const { impersonationProblem } = require('../middleware/impersonation');
+const { applySessionLifetime } = require('../middleware/sessionLifetime');
 const {
   passwordProblem, hashPassword, verifyPassword, burnTime,
   createToken, hashToken, MIN_LENGTH,
@@ -800,6 +801,7 @@ router.post('/login', limitSignIn, asyncRoute(async (req, res, next) => {
     if (regenErr) return next(regenErr);
     req.logIn(user, err => {
       if (err) return next(err);
+      applySessionLifetime(req);
       db.prepare("UPDATE users SET last_login = datetime('now') WHERE id = ?").run(user.id);
       const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
       res.json({ success: true, user: publicUser(fresh) });
@@ -853,6 +855,7 @@ const finishSignIn = provider => (req, res, next) => {
         console.error(`[auth] ${label} session error:`, loginErr.message);
         return res.redirect(`${CLIENT_URL}/?auth_error=${provider}`);
       }
+      applySessionLifetime(req);
       console.log(`[auth] ${label} login OK — user`, user.id, user.role);
       res.redirect(CLIENT_URL);
     });

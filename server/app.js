@@ -62,6 +62,7 @@ const reportRoutes               = require('./routes/reports');
 const { requireTrustedOrigin }   = require('./middleware/csrf');
 const rateLimit                  = require('express-rate-limit');
 const { SqliteSessionStore }     = require('./lib/sessionStore');
+const { sessionLifetime, IDLE_MS } = require('./middleware/sessionLifetime');
 
 // TRUST_PROXY: unset → one hop in production, none elsewhere; "false"/"0" →
 // trust nothing; a number → that many hops; anything else is handed to
@@ -126,20 +127,26 @@ function createApp() {
   // so a member stays signed in across a restart or a deploy.
   const sessionStore = new SqliteSessionStore(require('./db'));
 
+  // `rolling` re-sends the cookie on every response, so each visit renews the
+  // sign-in. How long it then lasts (idle and absolute limits, and the shorter
+  // limit for admins) is set per request by middleware/sessionLifetime.js; the
+  // maxAge here only covers the moment before that runs.
   app.use(session({
     store: sessionStore,
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
+    rolling: true,
     cookie: {
       httpOnly: true,
       secure: isProd,
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: IDLE_MS.member,
     },
   }));
   app.use(passport.initialize());
   app.use(passport.session());
+  app.use(sessionLifetime);
 
   // A ceiling on the whole authenticated surface, well above real usage —
   // the per-endpoint limits in routes/auth.js exist to slow down password
