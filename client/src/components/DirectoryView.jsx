@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
+import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
+import { telHref } from '../lib/phone';
+import WorkSchoolEditor from './WorkSchoolEditor';
+import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
+import FindByWork from './FindByWork';
+import DirectoryGridView from './DirectoryGridView';
+import MemberMap from './MemberMap';
 
 // Adding somebody to the directory and removing them go through /api/records,
 // which is gated on the Member Directory area rather than on being an admin.
@@ -9,9 +16,39 @@ import PersonPhoto from './PersonPhoto';
 const API = '/api/records';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
+function PhoneLink({ number, icon, label }) {
+  const href = telHref(number);
+  if (!href) return <p className="text-xs text-gray-500">{icon} {number}</p>;
+  return (
+    <a href={href} className="text-xs text-church-navy hover:underline block" aria-label={`Call ${label} ${number}`}>
+      {icon} {number}
+    </a>
+  );
+}
+
 function getLastName(fullName) {
   const parts = fullName.trim().split(/\s+/);
   return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+}
+
+// A directory row carries its photo filenames (`photo` is the family's,
+// `own_photo` the person's); the photo components want the profile API's
+// shape, which says only whether there is one of each. A row that already
+// came back from the profile API is in that shape already.
+const version = file => (file ? file.slice(0, 12) : '');
+function asPerson(m) {
+  if (!('photo' in m) && !('own_photo' in m)) return m;
+  const { photo = '', own_photo = '', ...rest } = m;
+  const face = own_photo || photo;
+  return {
+    ...rest,
+    has_photo:        !!face,
+    has_own_photo:    !!own_photo,
+    has_family_photo: !!photo,
+    photo_version:        version(face),
+    own_photo_version:    version(own_photo),
+    family_photo_version: version(photo),
+  };
 }
 
 // Group flat member list into families by shared address
@@ -42,7 +79,7 @@ function groupByFamily(members) {
 
 const PROFILE_API = '/api/profile';
 
-function MemberModal({ member, onSave, onClose }) {
+function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
   const isNew = !member?.id;
   const FIELDS = [
     { key: 'name',    label: 'Name',         placeholder: 'First Last' },
@@ -113,6 +150,12 @@ function MemberModal({ member, onSave, onClose }) {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {person && (
+            <div className="pb-4 border-b border-gray-100">
+              <OwnPhotoEditor person={person} canEdit onSaved={p => { setPerson(p); onPhotoSaved?.(p); }} />
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-3">
             {FIELDS.map(f => (
               <label key={f.key} className="block">
@@ -131,6 +174,18 @@ function MemberModal({ member, onSave, onClose }) {
 
           {person && (
             <div className="pt-4 border-t border-gray-100">
+              <WorkSchoolEditor person={person} onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />
+            </div>
+          )}
+
+          {person && (
+            <div className="pt-4 border-t border-gray-100">
+              <BirthdayAnniversaryEditor person={person} onSaved={setPerson} />
+            </div>
+          )}
+
+          {person && (
+            <div className="pt-4 border-t border-gray-100">
               <WorshipPreferences person={person} onSave={saveWorship} />
             </div>
           )}
@@ -146,36 +201,100 @@ function MemberModal({ member, onSave, onClose }) {
 
 // ─── Family card ──────────────────────────────────────────────────────────────
 
-function FamilyCard({ family, onEdit, onDelete }) {
+// ─── Family photo modal ───────────────────────────────────────────────────────
+
+function FamilyPhotoModal({ family, onSaved, onClose }) {
+  // Anybody in the household will do: the server finds the rest by address.
+  const person = family.members.find(m => m.has_family_photo) ?? family.members[0];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+          <h3 className="font-semibold text-church-navy">{family.familyName} Family photo</h3>
+          <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div className="overflow-y-auto p-4">
+          <FamilyPhotoEditor person={person} householdSize={family.members.length} canEdit onSaved={onSaved} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Family card ──────────────────────────────────────────────────────────────
+
+const CameraIcon = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+  </svg>
+);
+
+// Without canEdit the card is for looking people up: names, photos, address,
+// tap-to-call numbers and email, with no edit, remove or photo buttons.
+function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, work = {}, onFindWork }) {
   const { familyName, address, city, state, zip, members } = family;
   const location = [address, city, state, zip].filter(Boolean).join(', ');
+  // Everybody at an address shares the family photo, so any one of them shows it.
+  const withFamilyPhoto = members.find(m => m.has_family_photo);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md hover:border-church-gold/30 transition-all flex flex-col">
+    <div className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md hover:border-church-gold/30 transition-all flex flex-col overflow-hidden">
+      {withFamilyPhoto && (
+        <FamilyPhoto person={withFamilyPhoto} className="w-full aspect-[16/9]" />
+      )}
+
       {/* Card header */}
-      <div className="px-4 py-3 border-b border-gray-50">
-        <h3 className="font-semibold text-church-navy text-sm leading-snug">{familyName} Family</h3>
-        {location && <p className="text-xs text-gray-400 mt-0.5 leading-tight">{location}</p>}
+      <div className="px-4 py-3 border-b border-gray-50 flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-church-navy text-sm leading-snug">{familyName} Family</h3>
+          {location && <p className="text-xs text-gray-400 mt-0.5 leading-tight">{location}</p>}
+        </div>
+        {canEdit && (
+          <button
+            onClick={() => onFamilyPhoto(family)}
+            className="shrink-0 flex items-center gap-1 text-xs text-gray-400 hover:text-church-navy px-1.5 py-1 rounded"
+            title={withFamilyPhoto ? 'Change the family photo' : 'Add a family photo'}
+          >
+            <CameraIcon />
+            <span className="sr-only sm:not-sr-only">{withFamilyPhoto ? 'Change' : 'Add photo'}</span>
+          </button>
+        )}
       </div>
 
       {/* Member rows */}
       <div className="divide-y divide-gray-50 flex-1">
         {members.map(m => (
           <div key={m.id} className="group px-4 py-2.5 flex items-start gap-2.5">
-            <PersonPhoto person={{ ...m, has_photo: !!m.photo }} size={40} />
+            {/* Their own photo, or the family's when they have none. */}
+            <PersonPhoto person={m} size={40} className={m.has_own_photo ? '' : 'opacity-90'} />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-800 leading-snug">{m.name}</p>
+              {work[m.id]?.line && (
+                // Tapping it finds others in the same line of work.
+                <button
+                  type="button"
+                  onClick={() => onFindWork?.(work[m.id])}
+                  className="text-xs text-gray-500 hover:text-church-navy hover:underline text-left leading-snug"
+                  title="Find others in this line of work"
+                >
+                  {work[m.id].line}
+                </button>
+              )}
               <div className="mt-0.5 space-y-0.5">
-                {m.cell  && <p className="text-xs text-gray-500">📱 {m.cell}</p>}
-                {m.phone && <p className="text-xs text-gray-500">📞 {m.phone}</p>}
+                {m.cell  && <PhoneLink number={m.cell}  icon="📱" label={`${m.name}'s cell`} />}
+                {m.phone && <PhoneLink number={m.phone} icon="📞" label={`${m.name}'s home phone`} />}
                 {m.email && (
                   <a href={`mailto:${m.email}`} className="text-xs text-church-navy hover:underline block truncate">
                     ✉ {m.email}
                   </a>
                 )}
-                {m.notes && <p className="text-xs text-gray-400 italic">{m.notes}</p>}
+                {canEdit && m.notes && <p className="text-xs text-gray-400 italic">{m.notes}</p>}
               </div>
             </div>
+            {canEdit && (
             <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 mt-0.5">
               <button onClick={() => onEdit(m)} className="p-1 text-gray-400 hover:text-church-navy rounded" title="Edit">
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
@@ -184,6 +303,7 @@ function FamilyCard({ family, onEdit, onDelete }) {
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
               </button>
             </div>
+            )}
           </div>
         ))}
       </div>
@@ -193,16 +313,50 @@ function FamilyCard({ family, onEdit, onDelete }) {
 
 // ─── Main view ────────────────────────────────────────────────────────────────
 
-export default function DirectoryView() {
+// Every approved member may look the directory up. Adding, editing and removing
+// people, and family photos, are for whoever holds the Member Directory area
+// (canEdit); the server refuses those writes to anybody else either way.
+// Sync from Site runs the same capshawchurch.org refresh as the header's
+// Refresh button, which only admins may start, so only admins see it.
+export default function DirectoryView({ canEdit = false, canSync = false }) {
   const [allMembers, setAllMembers] = useState([]);
   const [families,   setFamilies]   = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [search,     setSearch]     = useState('');
   const [letter,     setLetter]     = useState('');
   const [modal,      setModal]      = useState(null);
+  const [familyPhoto, setFamilyPhoto] = useState(null);
   const [error,      setError]      = useState('');
   const [syncing,    setSyncing]    = useState(false);
   const [syncMsg,    setSyncMsg]    = useState('');
+  // Work & School lines by person id (GET /api/work/directory), and the Find
+  // by work view's tab and query.
+  const [work,       setWork]       = useState({});
+  const [workCount,  setWorkCount]  = useState(null);
+  const [view,       setView]       = useState('families');
+  const [workQuery,  setWorkQuery]  = useState({});
+
+  const loadWork = useCallback(async () => {
+    try {
+      const res = await fetch('/api/work/directory', { credentials: 'include' });
+      const j   = await res.json();
+      if (j.success && j.lines) { setWork(j.lines); setWorkCount({ filled: j.filled, total: j.total }); }
+    } catch { /* the cards just show no work lines */ }
+  }, []);
+
+  useEffect(() => { loadWork(); }, [loadWork]);
+
+  // A tapped card line: the same occupation, or for a student their kind of
+  // school, or the words of a job typed with no match.
+  function findWork({ code, title, student, field, field_name }) {
+    if (code) setWorkQuery({ code });
+    // A typed job somebody put in a category opens that category.
+    else if (title && field) setWorkQuery({ field, label: field_name });
+    else if (title) setWorkQuery({ q: title });
+    else if (student) setWorkQuery({ students: student });
+    else return;
+    setView('work');
+  }
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -228,13 +382,14 @@ export default function DirectoryView() {
         (m.city    || '').toLowerCase().includes(q) ||
         (m.phone   || '').includes(q) ||
         (m.cell    || '').includes(q) ||
-        (m.email   || '').toLowerCase().includes(q)
+        (m.email   || '').toLowerCase().includes(q) ||
+        (work[m.id]?.line || '').toLowerCase().includes(q)
       );
     }
-    let grouped = groupByFamily(filtered);
+    let grouped = groupByFamily(filtered.map(asPerson));
     if (letter) grouped = grouped.filter(f => f.familyName.toUpperCase().startsWith(letter));
     setFamilies(grouped);
-  }, [allMembers, search, letter]);
+  }, [allMembers, search, letter, work]);
 
   function handleSearch(val) { setSearch(val); setLetter(''); }
   function handleLetter(l)   { setLetter(prev => prev === l ? '' : l); setSearch(''); }
@@ -256,6 +411,15 @@ export default function DirectoryView() {
       if (idx >= 0) { const next = [...prev]; next[idx] = row; return next; }
       return [...prev, row];
     });
+  }
+
+  // A photo saved from the profile API comes back in its shape; merge it over
+  // the directory row so the card shows it at once.
+  function mergePeople(updated) {
+    setAllMembers(prev => prev.map(m => {
+      const u = updated.find(p => p.id === m.id);
+      return u ? { ...asPerson(m), ...u } : m;
+    }));
   }
 
   async function handleSync() {
@@ -285,21 +449,25 @@ export default function DirectoryView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${syncing ? 'border-gray-300 text-gray-400 cursor-not-allowed' : 'border-church-gold text-church-gold hover:bg-church-gold hover:text-church-navy'}`}
-          >
-            {syncing
-              ? <span className="animate-spin w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full inline-block" />
-              : <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-            }
-            {syncing ? 'Syncing…' : 'Sync from Site'}
-          </button>
-          <button onClick={() => setModal('new')} className="btn-primary text-sm flex items-center gap-1.5">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-            Add Member
-          </button>
+          {canSync && (
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${syncing ? 'border-gray-300 text-gray-400 cursor-not-allowed' : 'border-church-gold text-church-gold hover:bg-church-gold hover:text-church-navy'}`}
+            >
+              {syncing
+                ? <span className="animate-spin w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full inline-block" />
+                : <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+              }
+              {syncing ? 'Syncing…' : 'Sync from Site'}
+            </button>
+          )}
+          {canEdit && (
+            <button onClick={() => setModal('new')} className="btn-primary text-sm flex items-center gap-1.5">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+              Add Member
+            </button>
+          )}
         </div>
       </div>
 
@@ -307,11 +475,37 @@ export default function DirectoryView() {
         <p className={`text-sm ${syncMsg.includes('failed') ? 'text-red-600' : 'text-emerald-600'}`}>{syncMsg}</p>
       )}
 
+      {/* Families, Find by work, the Member Map, or Data validation */}
+      <div className="flex gap-1 overflow-x-auto border-b border-gray-200 [scrollbar-width:none]" role="tablist">
+        {[['families', 'Families'], ['work', 'Find by work'], ['map', 'Member Map'], ...(canEdit ? [['grid', 'Data validation']] : [])].map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={`shrink-0 whitespace-nowrap px-3 py-2 text-sm border-b-2 ${view === id ? 'border-church-gold text-church-navy font-medium' : 'border-transparent text-gray-500 hover:text-church-navy'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'grid' && canEdit ? (
+        <DirectoryGridView />
+      ) : view === 'map' ? (
+        <MemberMap />
+      ) : view === 'work' ? (
+        <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
+      ) : (<>
+      {workCount && workCount.filled === 0 && (
+        <p className="text-xs text-gray-400">Nobody has added their work or school yet. Add yours on My Household, then try Find by work.</p>
+      )}
+
       {/* Search + Alphabet */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
         <input
           type="text"
-          placeholder="Search name, address, phone, or email…"
+          placeholder="Search name, address, phone, email or work…"
           value={search}
           onChange={e => handleSearch(e.target.value)}
           className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-church-navy w-full sm:w-72"
@@ -349,7 +543,7 @@ export default function DirectoryView() {
           <p className="text-sm">
             {search || letter
               ? 'No families match your search.'
-              : 'No directory entries yet — click "Sync from Site" to import.'}
+              : (canSync ? 'No directory entries yet — click "Sync from Site" to import.' : 'No directory entries yet.')}
           </p>
         </div>
       ) : (
@@ -358,18 +552,36 @@ export default function DirectoryView() {
             <FamilyCard
               key={`${fam.familyName}|${fam.address || fam.members[0]?.id}`}
               family={fam}
+              canEdit={canEdit}
               onEdit={setModal}
               onDelete={handleDelete}
+              onFamilyPhoto={setFamilyPhoto}
+              work={work}
+              onFindWork={findWork}
             />
           ))}
         </div>
       )}
+      </>)}
 
-      {modal !== null && (
+      {canEdit && modal !== null && (
         <MemberModal
           member={modal === 'new' ? null : modal}
           onSave={handleSaved}
+          onPhotoSaved={p => mergePeople([p])}
+          onWorkSaved={() => loadWork()}
           onClose={() => setModal(null)}
+        />
+      )}
+
+      {canEdit && familyPhoto && (
+        <FamilyPhotoModal
+          family={familyPhoto}
+          onSaved={json => {
+            mergePeople(json.household);
+            setFamilyPhoto(prev => prev && { ...prev, members: prev.members.map(m => ({ ...m, ...(json.household.find(p => p.id === m.id) || {}) })) });
+          }}
+          onClose={() => setFamilyPhoto(null)}
         />
       )}
     </div>

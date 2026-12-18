@@ -16,8 +16,11 @@ const leaderReminders = require('./worshipReminders');
 const communionPrep = require('./communionPrep');
 const signupMail = require('./signups');
 const guestMail = require('./guests');
+const weeklyReports = require('./weeklyReports');
 const rotationMail = require('./rotations');
 const notices = require('./notices');
+const myWeek = require('./myWeek');
+const directoryUpdate = require('./directoryUpdate');
 
 const CATEGORIES = [
   { id: 'notifications', label: 'Notifications', description: 'Messages to one person about their own account or something waiting on them.' },
@@ -69,6 +72,25 @@ const SAMPLE = {
       { check: 'head-count', date: '2026-09-27', service: 'Sample Group: Fellowship meal' },
     ],
   },
+  report: {
+    week: {
+      start: '2026-11-08', end: '2026-11-14',
+      attendance: { headline: { service: 'Sunday AM Worship', count: 212, avg4: 200 } },
+      giving: { amount: 4338 }, guests: { visits: 3 }, portal: { members: 41 },
+    },
+  },
+  week: {
+    from: '2026-11-22', to: '2026-12-05', linked: true, name: 'Sample Member',
+    items: [
+      { kind: 'job', id: 1, date: '2026-11-22', service: 'Sunday AM Worship', job: 'Opening Prayer', replacementAsked: false },
+      { kind: 'meeting', id: 2, date: '2026-11-22', time: '17:30', title: 'Fellowship meal', group: 'Sample Group', location: 'The fellowship hall', rsvp: 'yes', guests: 2, bringing: ['Dessert'] },
+      { kind: 'signup', id: 3, date: '2026-11-24', time: '17:00', title: 'Meals for the Hale family', item: 'Supper', note: '' },
+      { kind: 'meeting', id: 4, date: '2026-11-25', time: '18:00', title: 'Thanksgiving singing', group: 'Young Families', location: '', rsvp: 'unanswered', guests: 0, bringing: [] },
+      { kind: 'rotation', id: 5, date: '2026-11-29', title: 'Ladies\' class teachers', note: 'Lesson 4 of the quarter' },
+      { kind: 'job', id: 6, date: '2026-12-02', service: 'Wednesday Bible Study', job: 'Song Leader', replacementAsked: true },
+    ],
+    nextUp: [{ rotationId: 2, title: 'Baby shower hosts' }],
+  },
   bulletin: {
     sunday: '2026-10-04', masthead: 'Capshaw Church of Christ', sundayLabel: 'Sunday, October 4, 2026',
     reminders: ['Fellowship meal Sunday evening after services', 'Ladies Bible class meets Tuesday at 10:00'],
@@ -96,7 +118,7 @@ const EMAILS = [
   {
     id: 'account-add-email', category: 'notifications',
     name: 'Confirm an added email address',
-    audience: 'Somebody whose Google or Facebook sign-in came without an email address',
+    audience: 'Somebody whose Google, Facebook, Yahoo, Microsoft or Apple sign-in came without an email address',
     trigger: 'They add an address on the waiting page.',
     like: ['account:add-email'],
     preview: () => accounts.compose.confirmAddedAddress({ name: SAMPLE.user.name, token: 'sample-token', via: 'facebook' }),
@@ -120,8 +142,8 @@ const EMAILS = [
   {
     id: 'account-reset-no-password', category: 'notifications',
     name: 'No password to reset',
-    audience: 'The owner of a Google or Facebook account who asked to reset a password',
-    trigger: 'Somebody chooses "Forgot your password?" for an address that signs in with Google or Facebook.',
+    audience: 'The owner of a Google, Facebook, Yahoo, Microsoft or Apple account who asked to reset a password',
+    trigger: 'Somebody chooses "Forgot your password?" for an address that signs in with Google, Facebook, Yahoo, Microsoft or Apple.',
     like: ['account:reset-no-password'],
     preview: () => accounts.compose.noPasswordToReset({ name: SAMPLE.user.name, provider: 'google' }),
   },
@@ -129,7 +151,7 @@ const EMAILS = [
     id: 'account-awaiting', category: 'notifications',
     name: 'Waiting for approval',
     audience: 'Every admin with an address on file',
-    trigger: 'A new account confirms its email address, or somebody new signs in with Google or Facebook.',
+    trigger: 'A new account confirms its email address, or somebody new signs in with Google, Facebook, Yahoo, Microsoft or Apple.',
     like: ['account:%:awaiting-approval'],
     preview: () => accounts.compose.awaitingApproval({ user: SAMPLE.user }),
   },
@@ -137,7 +159,7 @@ const EMAILS = [
     id: 'account-link-awaiting', category: 'notifications',
     name: 'Confirm a second sign-in',
     audience: 'Every admin with an address on file',
-    trigger: 'Somebody signs in with Google or Facebook for the first time, using an address an account already has.',
+    trigger: 'Somebody signs in with Google, Facebook, Yahoo, Microsoft or Apple for the first time, using an address an account already has.',
     like: ['account:%:link-awaiting-approval'],
     preview: () => accounts.compose.linkAwaitingApproval({ account: { ...SAMPLE.user, provider: 'local' }, provider: 'google', email: SAMPLE.user.email }),
   },
@@ -153,7 +175,7 @@ const EMAILS = [
     id: 'account-link-approved', category: 'notifications',
     name: 'You can now sign in another way',
     audience: 'The person whose account the sign-in was joined to',
-    trigger: 'An admin approves joining a Google or Facebook sign-in to an existing account.',
+    trigger: 'An admin approves joining a Google, Facebook, Yahoo, Microsoft or Apple sign-in to an existing account.',
     like: ['account:%:link-approved'],
     preview: () => accounts.compose.linkApproved({ name: SAMPLE.user.name, provider: 'google' }),
   },
@@ -379,6 +401,18 @@ const EMAILS = [
   },
 
   {
+    id: 'directory-update', category: 'bulletin',
+    name: 'Please check your details',
+    audience: 'Everyone in the directory with an email address, or only the people on one report. A household that shares an address gets one email.',
+    trigger: 'Whoever looks after the directory presses Email members to update on Member Directory → Data validation. It says what the directory is missing for each person and links to their profile.',
+    like: ['directory-update:%'],
+    preview: () => directoryUpdate.compose.updateRequest({
+      people: [{ name: SAMPLE.user.name, missing: ['no-birthdate', 'no-photo'] }],
+      note: 'We are printing a new directory in the spring.', from: 'Another Member',
+    }),
+  },
+
+  {
     id: 'guests-recorded', category: 'bulletin',
     name: 'Our guests',
     audience: 'The mailing list chosen when it is sent (Announcements, unless somebody picks another)',
@@ -409,6 +443,30 @@ const EMAILS = [
     trigger: 'The Monthly Worship Schedule is published, or the schedule keeper chooses "Email everyone (PDF)".',
     like: ['workflow:%:monthly-report'],
     preview: () => notify.compose.monthlyReport({ draft: SAMPLE.draft }),
+  },
+  {
+    id: 'weekly-summary', category: 'reports',
+    name: 'Weekly Summary',
+    audience: 'Whoever holds Weekly Summary Report (the admins, if nobody does)',
+    trigger: 'Each week on the day and at the time an admin sets on Reports & Record Keeping → Settings (Sunday at 3 PM unless changed). The two-page PDF is attached: the week, then the year so far.',
+    like: ['weekly-report:summary:%'],
+    preview: () => weeklyReports.compose.weeklyReport({ kind: 'summary', data: SAMPLE.report }),
+  },
+  {
+    id: 'weekly-analytical', category: 'reports',
+    name: 'Weekly Analytical Report',
+    audience: 'Whoever holds Weekly Analytical Report (the admins, if nobody does)',
+    trigger: 'Each week on the day and at the time an admin sets on Reports & Record Keeping → Settings (Sunday at 3 PM unless changed). The PDF is attached: the week and its portal page, then the year so far and its portal page.',
+    like: ['weekly-report:analytical:%'],
+    preview: () => weeklyReports.compose.weeklyReport({ kind: 'analytical', data: SAMPLE.report }),
+  },
+  {
+    id: 'my-week', category: 'reports',
+    name: 'Your week',
+    audience: 'Every member with an account who has not turned off "Your week, every Sunday" — and only those with something on their list. In test mode, only the people let through on Email Delivery.',
+    trigger: 'Sunday from 7 AM. Their own My Week page: this week day by day, the week after in brief, any group meeting waiting on their answer, and rotations they are next up on.',
+    like: ['my-week:%'],
+    preview: () => myWeek.compose.myWeek({ week: SAMPLE.week }),
   },
   {
     id: 'records-reminder', category: 'reports',

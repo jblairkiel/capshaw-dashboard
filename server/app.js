@@ -23,6 +23,9 @@ const songRoutes                 = require('./routes/songTracker');
 const worshipRoutes              = require('./routes/worship');
 const howItWorksRoutes          = require('./routes/howItWorks');
 const profileRoutes              = require('./routes/profile');
+const workRoutes                 = require('./routes/work');
+const directoryGridRoutes        = require('./routes/directoryGrid');
+const memberMapRoutes            = require('./routes/memberMap');
 const workflowRoutes             = require('./routes/workflows');
 const mailRoutes                 = require('./routes/mailGroups');
 const emailRoutes                = require('./routes/emails');
@@ -46,12 +49,30 @@ const mailDeliveryRoutes         = require('./routes/mailDelivery');
 const signupRoutes               = require('./routes/signups');
 const communionPrepRoutes        = require('./routes/communionPrep');
 const rotationRoutes             = require('./routes/rotations');
+const myWeekRoutes               = require('./routes/myWeek');
 const memoryVerseRoutes          = require('./routes/memoryVerses');
 const paths                      = require('./lib/paths');
 const { requireSiteAuth, limitPending } = require('./middleware/auth');
 const { applyImpersonation }     = require('./middleware/impersonation');
+const { noteVisits }             = require('./lib/portalUsage');
+const usageRoutes                = require('./routes/usage');
+const tourRoutes                 = require('./routes/tour');
+const reportRoutes               = require('./routes/reports');
 const { requireTrustedOrigin }   = require('./middleware/csrf');
 const rateLimit                  = require('express-rate-limit');
+const { SqliteSessionStore }     = require('./lib/sessionStore');
+
+// TRUST_PROXY: unset → one hop in production, none elsewhere; "false"/"0" →
+// trust nothing; a number → that many hops; anything else is handed to
+// Express as is (an address, a subnet, "loopback", a comma-separated list).
+function parseTrustProxy(value, isProd) {
+  if (value === undefined || value === '') return isProd ? 1 : false;
+  const v = String(value).trim();
+  if (v === 'false' || v === '0') return false;
+  if (v === 'true') return true;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
 
 function createApp() {
   const isProd = process.env.NODE_ENV === 'production';
@@ -74,8 +95,15 @@ function createApp() {
   // a fresh volume should not need anybody to mkdir before the app will start.
   paths.ensure();
 
-  // Trust nginx reverse proxy so req.protocol, req.ip, and secure cookies work correctly
-  if (isProd) app.set('trust proxy', 1);
+  // Trust the one nginx in front of us, so req.protocol, req.ip and secure
+  // cookies describe the visitor rather than the proxy. That only holds if
+  // nginx *sets* X-Forwarded-For to the address it saw (deploy/nginx/
+  // capshaw.conf): without it every visitor arrives as nginx and shares one
+  // sign-in rate limit, and a header the visitor typed is passed through
+  // untouched and believed. TRUST_PROXY overrides the hop count (or takes any
+  // value Express accepts, e.g. "loopback") for a different arrangement.
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY, isProd);
+  if (trustProxy !== false) app.set('trust proxy', trustProxy);
 
   // Standard hardening headers (CSP, X-Content-Type-Options, no X-Powered-By,
   // etc). The app has no cross-origin scripts, fonts, or images to allow, so
@@ -92,7 +120,12 @@ function createApp() {
   app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use(express.json());
 
+  // Sessions are rows in the database, not entries in this process's memory,
+  // so a member stays signed in across a restart or a deploy.
+  const sessionStore = new SqliteSessionStore(require('./db'));
+
   app.use(session({
+    store: sessionStore,
     secret: sessionSecret,
     resave: false,
     saveUninitialized: false,
@@ -133,10 +166,18 @@ function createApp() {
   // limitPending follows it, so it judges whoever the request is answered as:
   // an account still waiting for approval reaches only the sign-in routes and
   // the page that tells it who to contact.
-  app.use('/api', apiRateLimit, requireTrustedOrigin(allowedOrigins), requireSiteAuth, applyImpersonation, limitPending);
+  // Apple posts its sign-in answer from its own site (routes/auth.js), so that
+  // one origin may reach that one path.
+  const originExceptions = { '/auth/apple/callback': ['https://appleid.apple.com'] };
+  app.use('/api', apiRateLimit, requireTrustedOrigin(allowedOrigins, { exceptions: originExceptions }), requireSiteAuth, applyImpersonation, limitPending);
+  // Who used the portal today, for the weekly reports (lib/portalUsage.js).
+  app.use('/api', noteVisits);
+  app.use('/api/usage', usageRoutes);
+  app.use('/api/reports', reportRoutes);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/welcome', welcomeRoutes);
+  app.use('/api/tour',    tourRoutes);
   app.use('/api/scraper', scraperRoutes);
   app.use('/api/members', scraperRoutes);
   app.use('/api/documents',    documentRoutes);
@@ -151,6 +192,9 @@ function createApp() {
   app.use('/api/how-it-works',    howItWorksRoutes);
   app.use('/api/admin',           adminRoutes);
   app.use('/api/profile',         profileRoutes);
+  app.use('/api/work',            workRoutes);
+  app.use('/api/directory-grid',  directoryGridRoutes);
+  app.use('/api/member-map',      memberMapRoutes);
   app.use('/api/workflows',       workflowRoutes);
   app.use('/api/mail',            mailRoutes);
   app.use('/api/emails',          emailRoutes);
@@ -173,6 +217,7 @@ function createApp() {
   app.use('/api/signups',         signupRoutes);
   app.use('/api/communion-prep',  communionPrepRoutes);
   app.use('/api/rotations',       rotationRoutes);
+  app.use('/api/my-week',         myWeekRoutes);
   app.use('/api/memory-verses',   memoryVerseRoutes);
 
   app.get('/api/health', (req, res) => {
@@ -209,4 +254,4 @@ function createApp() {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, parseTrustProxy };

@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const router  = express.Router();
-const { requireApproved, requireAdmin } = require('../middleware/auth');
+const { requireAdmin, holdsArea } = require('../middleware/auth');
 const { syncDirectory } = require('../lib/directorySync');
 const fs      = require('fs');
 const path    = require('path');
@@ -19,6 +19,7 @@ const {
   fetchPage,
 } = require('../lib/capshawClient');
 const { scrapeDirectory } = require('../lib/directoryPhotos');
+const personDates = require('../lib/personDates');
 
 // ─── HTML parsers ─────────────────────────────────────────────────────────────
 
@@ -158,10 +159,22 @@ const _saveScraped = db.transaction((data) => {
     }
   }
 
-  // Anniversaries
+  // Anniversaries. The rows are rebuilt from the site each time, but what was
+  // set on the portal is kept: the site lists only the month and day, so a row
+  // that comes back with the same names on the same day gets its year back,
+  // and stays hidden if its year was hidden. A year the site does give wins.
+  const annKey = (names, monthNum, day) => `${Number(monthNum) || 0}-${Number(day) || 0}-${String(names || '').trim().toLowerCase()}`;
+  const kept = new Map(
+    db.prepare('SELECT names, month_num, day, year, hide_year FROM anniversaries WHERE year IS NOT NULL OR hide_year = 1').all()
+      .map(r => [annKey(r.names, r.month_num, r.day), r]));
   db.prepare('DELETE FROM anniversaries').run();
-  const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day) VALUES (?, ?, ?, ?, ?)');
-  for (const r of (data.anniversaries || [])) insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0);
+  const insAnn = db.prepare('INSERT INTO anniversaries (month, date, names, month_num, day, year, hide_year) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  for (const r of (data.anniversaries || [])) {
+    const old  = kept.get(annKey(r.names, r.monthNum, r.day));
+    const year = Number.isInteger(r.year) ? r.year : (old?.year ?? null);
+    const hide = r.hideYear === true || old?.hide_year === 1 ? 1 : 0;
+    insAnn.run(r.month || '', r.date, r.names, r.monthNum || 0, r.day || 0, year, hide);
+  }
 
   // Deacons
   db.prepare('DELETE FROM deacon_duties').run();
@@ -247,7 +260,8 @@ function readData() {
       attendance:     db.prepare('SELECT date, service, count FROM attendance ORDER BY date DESC').all(),
       sermons:        db.prepare('SELECT date, title, speaker, type, series, service FROM sermons ORDER BY date DESC').all(),
       visitors,
-      anniversaries:  db.prepare('SELECT month, date, names, month_num AS monthNum, day FROM anniversaries ORDER BY month_num, day').all(),
+      anniversaries:  db.prepare('SELECT id, month, date, names, month_num AS monthNum, day, year, hide_year FROM anniversaries ORDER BY month_num, day').all()
+                        .map(({ hide_year, ...a }) => ({ ...a, hideYear: hide_year === 1 })),
       deacons,
       bulletins:      db.prepare('SELECT url, label FROM bulletins').all(),
     };
@@ -271,8 +285,20 @@ function _readDataFromJson() {
 // GET /api/members/data — return stored data (no scraping)
 router.get('/data', (req, res) => {
   const data = readData();
-  res.json({ success: true, data });
+  // Birthdays and anniversaries members gave on their profiles join the
+  // site's list (lib/personDates.js), before the years are taken out.
+  res.json({ success: true, data: data && forViewer(personDates.withProfileDates(data), req.user) });
 });
+
+// A year marked hidden is for admins and whoever looks after the directory;
+// everybody else gets the month and day.
+function forViewer(data, user) {
+  if (holdsArea(user, 'directory') || !Array.isArray(data.anniversaries)) return data;
+  return {
+    ...data,
+    anniversaries: data.anniversaries.map(({ hideYear, ...a }) => (hideYear ? { ...a, year: null } : a)),
+  };
+}
 
 // ─── GET /api/members/debug/:section — what did the site actually return? ─────
 // A silent parse miss and a genuinely empty page look identical from the
@@ -567,7 +593,10 @@ async function runUpdate() {
 }
 
 // POST /api/members/update
-router.post('/update', requireApproved, async (req, res) => {
+// Admins only: a refresh signs in to capshawchurch.org with the church's own
+// login and reads every section, so it is not something any member should be
+// able to set off (or set off over and over). The four-hourly job runs it too.
+router.post('/update', requireAdmin, async (req, res) => {
   if (_updateInProgress) {
     return res.status(409).json({ success: false, error: 'Update already in progress' });
   }

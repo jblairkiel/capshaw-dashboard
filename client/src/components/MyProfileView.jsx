@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback } from 'react';
 import { DIRECTORY_FIELDS, PREFERENCE_LEVELS } from '../lib/worship';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
+import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
+import DisplaySettings from './DisplaySettings';
+import WorkSchoolEditor from './WorkSchoolEditor';
+import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
+import { displayLine, hasWork } from '../lib/work';
 
 const API = '/api/profile';
 
@@ -118,6 +123,7 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
               <h3 className="font-semibold text-church-navy">{person.name}</h3>
               {isSelf && <span className="text-xs px-2 py-0.5 rounded-full bg-church-gold/20 text-church-navy">You</span>}
             </div>
+            {hasWork(person.work) && <p className="text-xs text-gray-600 mt-0.5 truncate">{displayLine(person.work)}</p>}
             <p className="text-xs text-gray-500 mt-0.5 truncate">{summary}</p>
           </div>
         </div>
@@ -131,7 +137,14 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
 
       {open && (
         <div className="mt-4 pt-4 border-t border-gray-100 space-y-6">
+          <OwnPhotoEditor person={person} canEdit={canEdit} onSaved={onSaved} />
           <ContactForm person={person} disabled={!canEdit} onSaved={onSaved} />
+          <div className="pt-4 border-t border-gray-100">
+            <WorkSchoolEditor person={person} disabled={!canEdit} onSaved={onSaved} />
+          </div>
+          <div className="pt-4 border-t border-gray-100">
+            <BirthdayAnniversaryEditor person={person} disabled={!canEdit} onSaved={onSaved} />
+          </div>
           <div className="pt-4 border-t border-gray-100">
             <WorshipPreferences
               person={person}
@@ -155,48 +168,62 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
 // ─── Email preferences ────────────────────────────────────────────────────────
 
 // About the signed-in account rather than the directory entry, so it sits
-// apart from the household cards.
-function EmailPreferences({ notifications, onSaved }) {
-  const [busy, setBusy]   = useState(false);
-  const [error, setError] = useState('');
-  const wants = notifications?.monthlyReport !== false;
+// apart from the household cards. Both are on until somebody turns them off.
+const EMAIL_CHOICES = [
+  {
+    key: 'monthlyReport',
+    label: 'Monthly schedule summary',
+    help: <>The whole month&apos;s worship assignments, sent when a new schedule is published.
+      Everyone gets this unless they turn it off. Turning it off does not stop the
+      emails about jobs you are personally given.</>,
+  },
+  {
+    key: 'weeklyEmail',
+    label: 'Your week, every Sunday',
+    help: <>Your own My Week page by email on Sunday morning: what you are serving, signed up
+      for and going to this week, and anything waiting on your answer. Not sent in a week
+      with nothing on your list.</>,
+  },
+];
 
-  async function toggle(next) {
-    setBusy(true); setError('');
+function EmailPreferences({ notifications, onSaved }) {
+  const [busy, setBusy]   = useState('');
+  const [error, setError] = useState('');
+
+  async function toggle(key, next) {
+    setBusy(key); setError('');
     try {
       const json = await send(`${API}/notifications`, {
         method:  'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ monthlyReport: next }),
+        body:    JSON.stringify({ [key]: next }),
       });
       onSaved(json.notifications);
     } catch (err) {
       setError(err.message);
     } finally {
-      setBusy(false);
+      setBusy('');
     }
   }
 
   return (
     <div className="card">
       <h3 className="font-semibold text-church-navy text-sm">Email</h3>
-      <label className="flex items-start gap-3 mt-3 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={wants}
-          disabled={busy}
-          onChange={e => toggle(e.target.checked)}
-          className="mt-0.5 w-4 h-4 rounded border-gray-300 text-church-gold focus:ring-church-gold"
-        />
-        <span className="min-w-0">
-          <span className="text-sm text-church-navy block">Monthly schedule summary</span>
-          <span className="text-xs text-gray-500 block mt-0.5">
-            The whole month&apos;s worship assignments, sent when a new schedule is published.
-            Everyone gets this unless they turn it off. Turning it off does not stop the
-            emails about jobs you are personally given.
+      {EMAIL_CHOICES.map(choice => (
+        <label key={choice.key} className="flex items-start gap-3 mt-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={notifications?.[choice.key] !== false}
+            disabled={!!busy}
+            onChange={e => toggle(choice.key, e.target.checked)}
+            className="mt-0.5 w-4 h-4 rounded border-gray-300 text-church-gold focus:ring-church-gold"
+          />
+          <span className="min-w-0">
+            <span className="text-sm text-church-navy block">{choice.label}</span>
+            <span className="text-xs text-gray-500 block mt-0.5">{choice.help}</span>
           </span>
-        </span>
-      </label>
+        </label>
+      ))}
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
     </div>
   );
@@ -217,7 +244,7 @@ function DirectoryToPhone({ canExport }) {
       <h3 className="font-semibold text-church-navy text-sm">The church directory on your phone</h3>
       <p className="text-xs text-gray-500 mt-1">
         Adds everybody in the member directory to your phone&apos;s contacts — names, phone numbers,
-        email and addresses, with family photos where there are some — each marked
+        email and addresses, with each person&apos;s photo (or their family photo) where there is one — each marked
         &ldquo;Capshaw Church of Christ&rdquo; so you can find them together.
       </p>
       <a href={DIRECTORY_VCF} className="btn-primary inline-flex items-center gap-2 text-sm mt-3">
@@ -234,6 +261,40 @@ function DirectoryToPhone({ canExport }) {
       <p className="text-xs text-gray-400 mt-2">
         Please keep these to yourself — they are our church family&apos;s details, shared so we can reach one another.
       </p>
+    </div>
+  );
+}
+
+// ─── A nudge to fill in Work & School ────────────────────────────────────────
+// Shown until anybody in the household has added something, or until it is
+// put away for good on this device.
+
+const WORK_NUDGE_KEY = 'capshaw.workNudge.dismissed';
+
+function WorkNudge({ household }) {
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem(WORK_NUDGE_KEY) === '1'; } catch { return false; }
+  });
+  if (hidden || household.some(p => hasWork(p.work))) return null;
+  return (
+    <div className="card bg-church-gold/10 border border-church-gold/30 flex items-start gap-3">
+      <div className="flex-1 text-sm text-church-navy">
+        <p className="font-medium">Add your work and school</p>
+        <p className="text-xs text-gray-600 mt-0.5">
+          Open your card below and fill in Work &amp; School, so others can find people in their field
+          from the Member Directory. It takes a minute.
+        </p>
+      </div>
+      <button
+        type="button"
+        className="text-xs text-gray-400 hover:text-gray-600"
+        onClick={() => {
+          try { localStorage.setItem(WORK_NUDGE_KEY, '1'); } catch { /* private mode */ }
+          setHidden(true);
+        }}
+      >
+        Not now
+      </button>
     </div>
   );
 }
@@ -266,6 +327,15 @@ export default function MyProfileView({ user }) {
     });
   }
 
+  // A family photo changes everybody at the address at once.
+  function handleHousehold({ household }) {
+    setData(prev => prev && {
+      ...prev,
+      person:    household.find(p => p.id === prev.person?.id) ?? prev.person,
+      household,
+    });
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -281,6 +351,7 @@ export default function MyProfileView({ user }) {
     return (
       <div className="space-y-4">
         <h2 className="section-heading mb-0">My Household</h2>
+        <DisplaySettings />
         <EmailPreferences
           notifications={data.notifications}
           onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
@@ -309,7 +380,7 @@ export default function MyProfileView({ user }) {
       <div>
         <h2 className="section-heading mb-0">My Household</h2>
         <p className="text-xs text-gray-400 mt-0.5">
-          Your details and worship preferences, and those of everyone at your address.
+          Your details, photos, work and school, and worship preferences, and those of everyone at your address.
         </p>
       </div>
 
@@ -319,19 +390,31 @@ export default function MyProfileView({ user }) {
         </div>
       )}
 
+      <DisplaySettings />
       <EmailPreferences
         notifications={data.notifications}
         onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
       />
       <DirectoryToPhone canExport={user?.role === 'approved' || user?.role === 'admin'} />
 
-      <PersonCard
+      {canEdit && <WorkNudge household={data.household} />}
+
+      <FamilyPhotoEditor
         person={data.person}
-        isSelf
+        householdSize={data.household.length}
         canEdit={canEdit}
-        onSaved={handleSaved}
-        defaultOpen
+        onSaved={handleHousehold}
       />
+
+      <div data-tour="profile-self">
+        <PersonCard
+          person={data.person}
+          isSelf
+          canEdit={canEdit}
+          onSaved={handleSaved}
+          defaultOpen
+        />
+      </div>
 
       {others.length > 0 && (
         <>

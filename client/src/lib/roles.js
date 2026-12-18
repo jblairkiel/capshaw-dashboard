@@ -26,14 +26,14 @@ export const ROLES = [
     id:          'approved',
     label:       'Member',
     badge:       'Member',
-    description: 'Bible class and lesson tools, refreshing the site, their own household\'s details and worship preferences, and signing up for serving jobs. Anything more is granted one area at a time.',
+    description: 'Bible class and lesson tools, their own household\'s details and worship preferences, and signing up for serving jobs. Anything more is granted one area at a time.',
     tone:        'bg-green-100 text-green-700',
   },
   {
     id:          'admin',
     label:       'Admin',
     badge:       'Admin',
-    description: 'Everything: every area below, managing who may sign in, the action history, and editing every database table directly.',
+    description: 'Everything: every area below, refreshing the site from capshawchurch.org, managing who may sign in, the action history, and editing every database table directly.',
     tone:        'bg-church-gold/20 text-church-navy',
   },
 ];
@@ -173,6 +173,20 @@ export const AREAS = [
     page:        'Record Keeping',
     description: 'See which services are missing their songs, guests or contribution, mark a service as having nothing to record, and set which services are tracked.',
     tone:        'bg-teal-100 text-teal-800',
+  },
+  {
+    id:          'summary-report',
+    label:       'Weekly Summary Report',
+    page:        'Reports & Record Keeping',
+    description: 'Receive the Weekly Summary by email each week — attendance, giving, guests and the portal at a glance, for the week and the year so far — and see it on the Weekly Summary tab.',
+    tone:        'bg-sky-100 text-sky-800',
+  },
+  {
+    id:          'analytical-report',
+    label:       'Weekly Analytical Report',
+    page:        'Reports & Record Keeping',
+    description: 'Receive the Weekly Analytical Report by email each week — the detail behind the summary, including guests and inactive members by name — and see it on the Analytical Report tab.',
+    tone:        'bg-slate-200 text-slate-800',
   },
 ];
 

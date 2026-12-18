@@ -146,6 +146,16 @@ function initSchema(db) {
     UNIQUE(provider, provider_id)
   );
 
+  -- Signed-in sessions (server/lib/sessionStore.js), kept here rather than in
+  -- server memory so a restart or a deploy does not sign everybody out.
+  -- sess is express-session's JSON; expires_at is milliseconds since the epoch.
+  CREATE TABLE IF NOT EXISTS sessions (
+    sid        TEXT    PRIMARY KEY,
+    sess       TEXT    NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+
   CREATE INDEX IF NOT EXISTS idx_questions_set  ON questions(set_id);
   CREATE INDEX IF NOT EXISTS idx_sets_grade     ON question_sets(grade);
 
@@ -838,6 +848,14 @@ function initSchema(db) {
   // until then — which is what the Record Keeping report looks for — and 0 is
   // a real answer.
   addColumn('group_events', 'head_count', 'INTEGER');
+  // The year of a birthday or wedding, when it is known: the church website's
+  // list gives the month and day, so the year is either read from the site
+  // when it shows one or typed in by whoever looks after the directory. NULL
+  // means not known; the page then shows the month and day alone.
+  addColumn('anniversaries', 'year', 'INTEGER');
+  // 1 keeps the year to admins and whoever looks after the directory: members
+  // see the month and day only (lib/recordTables.js forReader).
+  addColumn('anniversaries', 'hide_year', 'INTEGER NOT NULL DEFAULT 0');
 
   // Which directory person this login belongs to. Set automatically when the
   // sign-in email matches a directory entry, or assigned by an admin.
@@ -845,9 +863,20 @@ function initSchema(db) {
   addColumn('directory', 'edited_fields', "TEXT NOT NULL DEFAULT '[]'");
   // Filename of this person's photo inside server/data/photos, or '' if none.
   addColumn('directory', 'photo', "TEXT NOT NULL DEFAULT ''");
+  // `photo` above is the family photo: everybody at an address shares one file
+  // (the site publishes a portrait per family). `own_photo` is this one
+  // person's picture, uploaded here, or '' — in which case the family photo
+  // stands in for them everywhere a face is shown (lib/people.js photoOf).
+  addColumn('directory', 'own_photo', "TEXT NOT NULL DEFAULT ''");
   // Everyone gets the monthly schedule summary unless they turn it off on My
   // Info, so a new account is opted in by default.
   addColumn('users', 'wants_monthly_report', 'INTEGER NOT NULL DEFAULT 1');
+  // The same for the Sunday "Your week" email (mail/myWeek.js): on until the
+  // member turns it off on My Info, or with the link at the foot of the email.
+  addColumn('users', 'wants_weekly_email', 'INTEGER NOT NULL DEFAULT 1');
+  // How the portal looks for this member — text size, color theme, motion —
+  // as JSON (lib/displayPrefs.js). '{}' is the usual look.
+  addColumn('users', 'display_prefs', "TEXT NOT NULL DEFAULT '{}'");
 
   // ── Email + password accounts (provider = 'local') ───────────────────────────
   // Accounts that came from Google or Facebook leave every column below empty:
@@ -887,10 +916,28 @@ function initSchema(db) {
   // the email_verify_* columns above). Only then does it become their email.
   addColumn('users', 'pending_email', "TEXT NOT NULL DEFAULT ''");
 
+  // Two-step sign-in (authenticator app) was taken out in November 2026. Its
+  // secrets and recovery codes would only be a way in that nothing checks any
+  // more, so they are removed rather than left lying in the database.
+  db.exec(`DROP TABLE IF EXISTS two_step_recovery_codes;`);
+  for (const column of ['two_step_secret', 'two_step_enabled_at', 'two_step_last_step']) {
+    const exists = db.prepare('PRAGMA table_info(users)').all().some(c => c.name === column);
+    if (exists) db.exec(`ALTER TABLE users DROP COLUMN ${column}`);
+  }
+
   // Whether this person may be rostered for the men's worship jobs. Chosen on
   // My Info (or by the directory area on their behalf) — not guessed from a
   // name. '' means nobody has said.
   addColumn('directory', 'gender', "TEXT NOT NULL DEFAULT ''");
+
+  // Who the worship jobs are rostered among (lib/people.js): by default a man
+  // who is a baptized member. `membership` is 'member', 'not-member' or ''
+  // (nobody has said); `worship_participant` is the schedule keeper's word for
+  // one person, 'yes' or 'no', or '' to follow the default. Neither comes from
+  // the church website, so a re-scrape never touches them, and both start
+  // blank: nobody is assumed baptized.
+  addColumn('directory', 'membership', "TEXT NOT NULL DEFAULT ''");
+  addColumn('directory', 'worship_participant', "TEXT NOT NULL DEFAULT ''");
 
   // What the church site's own tracker records about a guest, kept apart from
   // `notes`, which is ours: a re-scrape replaces this and never touches that.
@@ -1299,6 +1346,20 @@ function initSchema(db) {
       UNIQUE (date, service, kind)
     );
   `);
+
+  // The Sunday "Your week" email, claimed per account per week before it is
+  // built, so a restart or a second server never sends one twice. `items` is
+  // how many things it listed; 0 means there was nothing to say and nothing
+  // was sent.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS my_week_emails (
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      week_of  TEXT    NOT NULL,                 -- the Sunday it was sent for
+      items    INTEGER NOT NULL DEFAULT 0,
+      sent_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, week_of)
+    );
+  `);
   // A note against any part of a submitted service, whatever the part
   // collects: "vv. 1, 2 and 4", "Romans 12:1-8", "start it slow".
   addColumn('worship_plan_items', 'note', "TEXT NOT NULL DEFAULT ''");
@@ -1471,6 +1532,43 @@ function initSchema(db) {
   `);
 
   // ─── Sign-up lists ────────────────────────────────────────────────────────────
+  // When each weekly report is emailed (mail/weeklyReports.js): the day of
+  // the week (0 = Sunday) and the time, church time, set by an admin. Each
+  // report covers the week ending on the Saturday before it is sent — or that
+  // day's own week, when it is sent on a Saturday.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS report_settings (
+      kind       TEXT    PRIMARY KEY,           -- summary | analytical
+      weekday    INTEGER NOT NULL DEFAULT 0,
+      send_time  TEXT    NOT NULL DEFAULT '15:00',
+      enabled    INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_by TEXT    NOT NULL DEFAULT ''
+    );
+    INSERT OR IGNORE INTO report_settings (kind) VALUES ('summary'), ('analytical');
+  `);
+
+  // How the portal is used (lib/portalUsage.js), for the weekly reports: who
+  // used it each day, on a phone or a computer, and how often each page was
+  // opened. Nothing about what was read or typed.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS portal_visits (
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day      TEXT    NOT NULL,                 -- church date, 2026-11-08
+      phone    INTEGER NOT NULL DEFAULT 0,
+      computer INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, day)
+    );
+    CREATE INDEX IF NOT EXISTS idx_portal_visits_day ON portal_visits(day);
+    CREATE TABLE IF NOT EXISTS portal_page_views (
+      day     TEXT    NOT NULL,
+      page    TEXT    NOT NULL,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      views   INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY (day, page, user_id)
+    );
+  `);
+
   // Bible Jeopardy boards (lib/jeopardy.js), built in the Excel template and
   // uploaded by any member. The board is kept whole as JSON — categories, each
   // with its clues, answers, points and Daily Doubles, and an optional Final —
@@ -1660,6 +1758,242 @@ function initSchema(db) {
       created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_memory_scores_class ON memory_scores(class_id, scored_on);
+  `);
+
+  // ── Work & School ───────────────────────────────────────────────────────────
+  // What a person does, or where they are in school (lib/personWork.js). None
+  // of it comes from capshawchurch.org, so a re-scrape never touches it, and a
+  // row with any of it is kept by the sync (lib/directorySync.js). Codes point
+  // into the reference lists (lib/workReference.js): an O*NET-SOC code for an
+  // occupation, a CIP 2020 code for a major; a title typed freely has no code.
+  // Retired and Stay at home are never both set.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS person_work (
+      directory_id     INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      occupation_title TEXT    NOT NULL DEFAULT '',
+      occupation_code  TEXT    NOT NULL DEFAULT '',
+      employer         TEXT    NOT NULL DEFAULT '',
+      second_title     TEXT    NOT NULL DEFAULT '',
+      second_code      TEXT    NOT NULL DEFAULT '',
+      retired          INTEGER NOT NULL DEFAULT 0,
+      stay_at_home     INTEGER NOT NULL DEFAULT 0,
+      student_level    TEXT    NOT NULL DEFAULT '',
+      grade            TEXT    NOT NULL DEFAULT '',
+      major_title      TEXT    NOT NULL DEFAULT '',
+      major_code       TEXT    NOT NULL DEFAULT '',
+      school           TEXT    NOT NULL DEFAULT '',
+      show_school      INTEGER NOT NULL DEFAULT 0,
+      updated_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_by       INTEGER,  -- users.id; a plain number, like action_log.user_id
+      CHECK (NOT (retired = 1 AND stay_at_home = 1))
+    );
+    CREATE INDEX IF NOT EXISTS idx_person_work_code ON person_work(occupation_code);
+
+    -- Words this congregation uses for a job that the O*NET list does not
+    -- know ("pulpit minister"), added by whoever looks after the directory.
+    CREATE TABLE IF NOT EXISTS work_local_terms (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      term       TEXT    NOT NULL,
+      code       TEXT    NOT NULL,
+      added_by   INTEGER,
+      added_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (term COLLATE NOCASE, code)
+    );
+
+    -- Categories members added for their work, beside the 23 fields that come
+    -- with the job list (lib/workCategories.js). Referred to as "c" and the id.
+    CREATE TABLE IF NOT EXISTS work_categories (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT    NOT NULL,
+      created_by INTEGER,  -- users.id
+      created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (name COLLATE NOCASE)
+    );
+  `);
+
+  // The category each occupation was put in by hand: a field id ("29"), a
+  // member-added category ("c4"), or empty to go by the job's code.
+  addColumn('person_work', 'occupation_category', "TEXT NOT NULL DEFAULT ''");
+  addColumn('person_work', 'second_category',     "TEXT NOT NULL DEFAULT ''");
+
+  // ── Member Map ──────────────────────────────────────────────────────────────
+  // The Member Map tab on the directory (lib/memberMap.js) puts each household
+  // on a Google map. `map_hidden` is a household's own "leave us off the map":
+  // set on everybody at the address, and a household with it on anybody is
+  // left off. Kept on the person, not the address, so moving house does not
+  // quietly put a family back on.
+  addColumn('directory', 'map_hidden', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Where Google found each address, so the map is not looked up afresh on
+  // every visit. Google's terms allow keeping a found position for 30 days,
+  // so a row older than that is looked up again. `status` is 'ok' or
+  // 'not-found' (an address Google could not place, retried on the same
+  // schedule in case it was corrected).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS geocodes (
+      query       TEXT PRIMARY KEY,
+      status      TEXT NOT NULL DEFAULT 'ok',
+      lat         REAL,
+      lng         REAL,
+      geocoded_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  // ── Birthdays and anniversaries from profiles ──────────────────────────────
+  // A person's birthday and wedding anniversary, typed on their profile by
+  // their household or whoever looks after the directory (lib/personDates.js).
+  // Month and day show on Birthdays & Anniversaries for every member; the
+  // years are for the church office only (admins and directory keepers), to
+  // help organize groups. None of it comes from capshawchurch.org, so a row
+  // here keeps its person through the sync (lib/directorySync.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS person_dates (
+      directory_id      INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      birth_month       INTEGER,
+      birth_day         INTEGER,
+      birth_year        INTEGER,
+      anniversary_month INTEGER,
+      anniversary_day   INTEGER,
+      anniversary_year  INTEGER,
+      updated_at        TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_by        INTEGER  -- users.id; a plain number, like person_work.updated_by
+    );
+  `);
+
+  // ── Welcome tour ────────────────────────────────────────────────────────────
+  // The guided tour a member is offered the first time they open the portal
+  // after an admin approves them (lib/memberTour.js), and how each run of it
+  // went, for Admin → Welcome Tour. Only that the tour was taken and how far
+  // and how long — nothing anybody typed on the pages it visits.
+  //
+  //   member_tour        one row per account: where their first tour stands
+  //   member_tour_runs   each time somebody takes the tour, first or again
+  //   member_tour_steps  each step of a run: when it was reached, how long it
+  //                      was looked at, and how many times it was opened
+  const tourExisted = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'member_tour'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS member_tour (
+      user_id           INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      -- due | postponed | started | completed | ended | declined | not-needed
+      status            TEXT    NOT NULL DEFAULT 'due',
+      created_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      first_prompted_at TEXT,
+      last_prompted_at  TEXT,
+      prompts           INTEGER NOT NULL DEFAULT 0,
+      postponed_at      TEXT,
+      postpones         INTEGER NOT NULL DEFAULT 0,
+      declined_at       TEXT,
+      -- The run their standing follows: their first, or the one started after
+      -- an admin offered the tour again.
+      run_id            INTEGER,
+      -- An admin's "offer it again": who and when, so the report can say why.
+      reset_at          TEXT,
+      reset_by          INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS member_tour_runs (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind            TEXT    NOT NULL,             -- first | again
+      source          TEXT    NOT NULL,             -- first-sign-in | how-it-works | menu
+      device          TEXT    NOT NULL DEFAULT '',  -- phone | tablet | computer
+      screen_width    INTEGER,
+      steps_total     INTEGER NOT NULL DEFAULT 0,
+      started_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      last_seen_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+      ended_at        TEXT,
+      outcome         TEXT,                         -- completed | ended-early; empty while open
+      last_step       TEXT    NOT NULL DEFAULT '',
+      last_index      INTEGER NOT NULL DEFAULT 0,
+      furthest_index  INTEGER NOT NULL DEFAULT 0,
+      active_seconds  INTEGER NOT NULL DEFAULT 0,
+      back_presses    INTEGER NOT NULL DEFAULT 0,
+      resumes         INTEGER NOT NULL DEFAULT 0,
+      -- The profile checklist (lib/memberTour.js) when the run began and ended.
+      profile_before  TEXT    NOT NULL DEFAULT '',
+      profile_after   TEXT    NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_member_tour_runs_user ON member_tour_runs(user_id);
+
+    CREATE TABLE IF NOT EXISTS member_tour_steps (
+      run_id          INTEGER NOT NULL REFERENCES member_tour_runs(id) ON DELETE CASCADE,
+      step            TEXT    NOT NULL,
+      step_index      INTEGER NOT NULL,
+      first_seen_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      active_seconds  INTEGER NOT NULL DEFAULT 0,
+      views           INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (run_id, step)
+    );
+  `);
+  // The tour is for people seeing the portal for the first time. Anybody
+  // already using it when the tour arrived is not offered it on their own: they
+  // have opened a page as a member, or signed in since being approved (or were
+  // approved before approvals were dated, and have signed in). An admin can
+  // still offer it to any of them from Admin → Welcome Tour.
+  if (!tourExisted) {
+    db.exec(`
+      INSERT OR IGNORE INTO member_tour (user_id, status)
+      SELECT u.id, 'not-needed' FROM users u
+       WHERE u.role <> 'pending'
+         AND (EXISTS (SELECT 1 FROM portal_visits v WHERE v.user_id = u.id)
+              OR (u.last_login IS NOT NULL AND (u.approved_at IS NULL OR u.last_login > u.approved_at)))
+    `);
+  }
+
+  // ── Directory data grid ─────────────────────────────────────────────────────
+  // Whoever looks after the directory can change many people at once from the
+  // data grid (lib/directoryGrid.js), and clear somebody off one of its
+  // validation reports with a reason ("has no email by choice").
+  //
+  //   directory_grid_saves     each save from the grid: every cell it changed,
+  //                            from and to, so it can be undone. Kept here and
+  //                            not in the action history, which leaves birth
+  //                            years out (lib/personDates.js describe).
+  //   directory_report_waivers one row per person per report they are marked
+  //                            "not applicable" on, with who said so and why.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_grid_saves (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER,  -- users.id; a plain number, like action_log.user_id
+      user_name  TEXT    NOT NULL DEFAULT '',
+      created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+      -- JSON: [{ id, name, field, from, to }]
+      changes    TEXT    NOT NULL DEFAULT '[]',
+      -- The save this one undid, when it was an undo.
+      undo_of    INTEGER,
+      undone_by_save INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS directory_report_waivers (
+      directory_id INTEGER NOT NULL REFERENCES directory(id) ON DELETE CASCADE,
+      report       TEXT    NOT NULL,
+      reason       TEXT    NOT NULL DEFAULT '',
+      created_by   INTEGER,  -- users.id
+      created_by_name TEXT NOT NULL DEFAULT '',
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (directory_id, report)
+    );
+  `);
+
+  // directory_update_mails: each "please update your profile" email sent from
+  // Member Directory → Data validation, so the tab can say when the last one
+  // went out, by whom, and to how many. The messages themselves are in
+  // mail_outbox with the context 'directory-update:<id>'.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS directory_update_mails (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      sent_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      sent_by      INTEGER,  -- users.id; a plain number, like action_log.user_id
+      sent_by_name TEXT    NOT NULL DEFAULT '',
+      -- The report it was limited to, or '' for everyone in the directory.
+      report       TEXT    NOT NULL DEFAULT '',
+      note         TEXT    NOT NULL DEFAULT '',
+      addresses    INTEGER NOT NULL DEFAULT 0,
+      people       INTEGER NOT NULL DEFAULT 0,
+      no_email     INTEGER NOT NULL DEFAULT 0,
+      test_mode    INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   // The sets every congregation starts with, each put in once by its slug.
