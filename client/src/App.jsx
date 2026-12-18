@@ -642,8 +642,10 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {/* Every member may look people up; whoever holds the Member Directory
           area (and admins) may also add, edit and remove them. */}
+      {/* The Member Map marks itself data-wide-page, so it gets more of a wide
+          window than the rest of the directory does. */}
       {!updating && activeTab === 'directory' && (
-        <main className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
+        <main className="w-full max-w-7xl has-[[data-wide-page]]:max-w-[112rem] mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1">
           <DirectoryView canEdit={hasArea(user, 'directory')} canSync={admin} />
         </main>
       )}
