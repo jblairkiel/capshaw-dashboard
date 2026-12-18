@@ -134,8 +134,15 @@ describe('App — before anybody is known', () => {
     expect(propsOf('LoginPage').providers).toEqual(['google', 'apple']);
   });
 
-  test('a failed check counts as signed out, and a bad providers reply as none', async () => {
-    mockApi({ me: () => Promise.reject(new Error('offline')), providers: () => json({ providers: 'google' }) });
+  test('a check with no answer says the site could not be reached, not signed out', async () => {
+    mockApi({ me: () => Promise.reject(new Error('offline')) });
+    render(<App />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reach the members site');
+    expect(screen.queryByTestId('LoginPage')).not.toBeInTheDocument();
+  });
+
+  test('a bad providers reply counts as none', async () => {
+    mockApi({ me: null, providers: () => json({ providers: 'google' }) });
     const { unmount } = render(<App />);
     await screen.findByTestId('LoginPage');
     expect(propsOf('LoginPage').providers).toEqual([]);
