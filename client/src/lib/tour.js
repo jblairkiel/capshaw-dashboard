@@ -101,8 +101,8 @@ const REPLAY_STEP = {
   id: 'replay', section: 'end', page: 'how-it-works', target: 'replay-tour',
   title: 'Take the tour again any time',
   body: [
-    'That is the tour. You can take it again from Take the tour here on How It Works, or from your name at the top right.',
-    'How It Works explains every page in more detail.',
+    'That is the tour. You can take it again from Take the tour here on FAQ\'s/How it works, or from your name at the top right.',
+    'The FAQ\'s answer the questions members ask most, and the How it works tab explains every page in more detail.',
   ],
 };
 
@@ -152,7 +152,7 @@ const ADMIN_STEPS = [
     title: 'Everything else you can change',
     body: [
       'As an admin you can also do the work of every area: ' + AREAS.map(a => a.label).join(', ') + '.',
-      'Each page shows its extra buttons to you. How It Works explains each one.',
+      'Each page shows its extra buttons to you. The How it works tab of FAQ\'s/How it works explains each one.',
     ],
   },
 ].map(s => ({ ...s, section: 'roles' }));

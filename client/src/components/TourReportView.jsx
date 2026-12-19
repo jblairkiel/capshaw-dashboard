@@ -33,7 +33,7 @@ const STATUS = {
 };
 const statusOf = s => STATUS[s] || { label: s, tone: 'bg-gray-100 text-gray-600' };
 
-const SOURCES = { 'first-sign-in': 'when first offered', 'how-it-works': 'from How It Works', menu: 'from the menu under their name' };
+const SOURCES = { 'first-sign-in': 'when first offered', 'how-it-works': "from FAQ's/How it works", menu: 'from the menu under their name' };
 
 function duration(seconds) {
   if (seconds == null) return '—';
