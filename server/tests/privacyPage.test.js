@@ -34,7 +34,7 @@ const KNOWN_TABLES = [
   'member_tour_runs', 'member_tour_steps', 'memory_class_students', 'memory_class_teachers',
   'memory_classes', 'memory_practice_days', 'memory_progress', 'memory_scores', 'memory_sets',
   'memory_verses', 'my_week_emails', 'notifications', 'person_dates', 'person_work',
-  'portal_page_views', 'portal_visits', 'question_sets', 'questions', 'record_checkoffs',
+  'portal_page_views', 'portal_visits', 'push_outbox', 'push_subscriptions', 'question_sets', 'questions', 'record_checkoffs',
   'report_settings', 'rotation_coordinators', 'rotation_members', 'rotation_turns', 'rotations',
   'scheduled_jobs', 'scraped_meta', 'seed_batches', 'seed_records', 'sermons', 'service_jobs',
   'service_songs', 'service_types', 'sessions', 'signup_dates', 'signup_entries', 'signup_items',

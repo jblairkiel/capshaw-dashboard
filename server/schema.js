@@ -2038,6 +2038,43 @@ function initSchema(db) {
     );
   `);
 
+  // ── Phone notifications (server/lib/push.js) ──────────────────────────────
+  // push_subscriptions: each device a member turned phone notifications on
+  // for, with the push address and keys its browser gave. One address is one
+  // device, so it is unique; a device that a push service says is gone is
+  // deleted. push_outbox: copies of bell notifications waiting to be pushed,
+  // held until send_after (the end of quiet hours) and claimed by attempts.
+  // users.push_prefs: which groups of notifications a member wants on their
+  // phone, and their quiet hours, as JSON; '{}' means the defaults.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      endpoint     TEXT    NOT NULL UNIQUE,
+      p256dh       TEXT    NOT NULL,
+      auth         TEXT    NOT NULL,
+      label        TEXT    NOT NULL DEFAULT '',
+      failures     INTEGER NOT NULL DEFAULT 0,
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      last_sent_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
+
+    CREATE TABLE IF NOT EXISTS push_outbox (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind       TEXT    NOT NULL DEFAULT '',
+      title      TEXT    NOT NULL,
+      page       TEXT    NOT NULL DEFAULT '',
+      send_after TEXT    NOT NULL DEFAULT (datetime('now')),
+      attempts   INTEGER NOT NULL DEFAULT 0,
+      sent_at    TEXT,
+      created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_outbox_due ON push_outbox(sent_at, send_after);
+  `);
+  addColumn('users', 'push_prefs', "TEXT NOT NULL DEFAULT '{}'");
+
   // The sets every congregation starts with, each put in once by its slug.
   const memoryDefaults = require('./lib/memoryVerses/defaults');
   const hasSet = db.prepare('SELECT 1 FROM memory_sets WHERE slug = ?');

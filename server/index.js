@@ -10,6 +10,7 @@ const app = createApp();
 const SCRAPE_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const MAIL_SWEEP_MS     = 5 * 60 * 1000;      // 5 minutes
 const REMINDER_TICK_MS  = 15 * 60 * 1000;     // 15 minutes
+const PUSH_SWEEP_MS     = 30 * 1000;          // 30 seconds
 
 const { validateDefinitions } = require('./workflows/definitions');
 for (const problem of validateDefinitions()) console.error('[workflows] definition problem:', problem);
@@ -106,4 +107,14 @@ app.listen(PORT, () => {
   };
   sendWeeks();
   setInterval(sendWeeks, REMINDER_TICK_MS);
+
+  // Phone notifications: copies of bell notifications, sent once due (after
+  // a member's quiet hours). Nothing happens until the VAPID keys are set.
+  const push = require('./lib/push');
+  if (push.enabled() && push.config().testMode) {
+    console.log('[push] TEST MODE — only admins get phone notifications (PUSH_TEST_MODE=off sends to everyone)');
+  }
+  setInterval(() => {
+    push.drain().catch(err => console.error('[push] sweep failed:', err.message));
+  }, PUSH_SWEEP_MS);
 });

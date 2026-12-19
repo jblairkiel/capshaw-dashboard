@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { call, timeAgo } from '../lib/groups';
+import { showBadge } from '../lib/push';
 
 // ─── The bell ─────────────────────────────────────────────────────────────────
 //
@@ -23,6 +24,10 @@ export default function NotificationsBell({ onGoToPage }) {
   const [open,   setOpen]   = useState(false);
   const [loaded, setLoaded] = useState(false);
   const ref = useRef(null);
+
+  // The Home Screen icon's badge follows the bell, so reading notifications
+  // here clears it too (phones that support badges only).
+  useEffect(() => { showBadge(unread); }, [unread]);
 
   const refreshCount = useCallback(() => {
     call('/api/notifications/count')

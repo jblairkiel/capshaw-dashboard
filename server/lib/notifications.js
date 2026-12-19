@@ -120,6 +120,15 @@ function notify({ users = [], kind, title, body = '', subjectType = '', subjectI
     });
     write();
 
+    // A copy for the phones of anyone who turned that on (lib/push.js). The
+    // bell entries above are already saved; this never fails the save.
+    require('./push').queueForNotification({
+      userIds: ids,
+      kind,
+      title,
+      page: page ?? pageForSubject(subjectType),
+    });
+
     return ids.length;
   } catch (err) {
     console.error('[notifications] could not write:', err.message);

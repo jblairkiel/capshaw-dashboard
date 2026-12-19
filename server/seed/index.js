@@ -76,6 +76,8 @@ const NOT_FILLED = {
   scraped_meta: 'One row saying when the church site was last read. Sample data would misreport it.',
   service_types: 'The list of services every attendance record agrees on. Seeded once at start-up and shared by real records, so a batch must not take it away.',
   workflow_participants: 'Who may see a workflow, which is earned by taking part. Sample follow-ups are not aimed at a real account, so nobody is a participant in one.',
+  push_subscriptions: 'The phones a member turned notifications on for. A made-up one would be a push address nobody owns.',
+  push_outbox: 'Pushes waiting for a real phone. Sample data would send a real person a notification about something that never happened.',
   notifications: 'Somebody\'s bell. An entry here tells a real person about something, so sample data would be telling them about a meeting that was never called.',
   bug_reports: 'A member saying something is actually broken. Inventing one would be reporting a bug that never happened, which is exactly what this feature exists to tell apart from a real one.',
   bible_quiz_games: 'A member\'s own single-player Bible quiz games. Sample games would have to belong to a real account, putting real members on the leaderboard with scores they never earned.',
