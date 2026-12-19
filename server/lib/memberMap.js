@@ -3,7 +3,9 @@
 // The directory's Member Map tab: every household with a street address, as a
 // pin on a Google map. It shows nobody anything the directory does not already
 // show them (the same approved members read the same addresses on the family
-// cards), and a household can still ask to be left off (`map_hidden`).
+// cards). Members cannot take their own home off (Blair, Dec 19, 2026); only
+// whoever looks after the directory can leave a household off (`map_hidden`),
+// for a safety case, say.
 //
 // Two Google keys, because Google restricts each in a different way:
 //
@@ -64,8 +66,8 @@ function lastName(name) {
 }
 
 // Everybody with a street address, grouped the way the directory groups
-// families, with the households that asked to be left off counted but not
-// returned.
+// families, with the households the church office has left off counted but
+// not returned.
 function households() {
   const people = db.prepare(
     "SELECT id, name, address, city, state, zip, map_hidden FROM directory WHERE trim(address) <> '' ORDER BY name ASC"

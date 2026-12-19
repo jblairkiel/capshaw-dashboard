@@ -4,7 +4,7 @@
 // edit their household. The directory has no "head of household", so neither
 // parent is above the other: every parent at an address may change everything
 // about everybody there, and the things that belong to the whole household
-// (the family photo, being left off the Member Map).
+// (the family photo, the household's address).
 //
 // A *parent* here is a grown-up at the address. The directory records no
 // relationships, so the rule goes by what it does record about children:

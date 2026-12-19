@@ -19,9 +19,9 @@ const FAQS = [
   { id: 'stay-signed-in', topic: 'account', audience: 'everyone', q: 'How long do I stay signed in?', blocks: [
     { p: 'Until 30 days without a visit.' },
   ] },
-  { id: 'map-off', topic: 'privacy', audience: 'everyone', q: 'Can we keep our home off the Member Map?', blocks: [
-    { p: 'Untick **Show our home on the Member Map**.' },
-    { note: 'Your address still shows on your family card.' },
+  { id: 'map-off', topic: 'privacy', audience: 'everyone', q: 'Can we keep our home off the Member Map or out of the directory?', blocks: [
+    { p: 'No. Every household with a street address is in the directory and on the Member Map.' },
+    { note: 'Talk to the church office about a safety concern.' },
   ] },
 ];
 const ADMIN_TOPIC = { id: 'admins', label: 'For admins' };
@@ -146,7 +146,7 @@ describe('the FAQ\'s tab', () => {
     mockApi();
     show();
     const privacy = await screen.findByRole('region', { name: 'Privacy: who sees what' });
-    expect(within(privacy).getByRole('button', { name: 'Can we keep our home off the Member Map?' })).toBeInTheDocument();
+    expect(within(privacy).getByRole('button', { name: 'Can we keep our home off the Member Map or out of the directory?' })).toBeInTheDocument();
     expect(within(privacy).queryByRole('button', { name: 'How long do I stay signed in?' })).toBeNull();
     const nav = screen.getByRole('navigation', { name: 'FAQ topics' });
     expect(within(nav).getAllByRole('link').map(a => a.textContent)).toEqual(TOPICS.map(t => t.label));
@@ -162,7 +162,7 @@ describe('the FAQ\'s tab', () => {
     const mapQuestion = () => question(/keep our home off the Member/);
     expect(mapQuestion()).toHaveAttribute('aria-expanded', 'true');
     // Its answer is open, with "address" marked inside it.
-    expect(screen.getByRole('region', { name: /Privacy/ }).textContent).toContain('Your address still shows on your family card.');
+    expect(screen.getByRole('region', { name: /Privacy/ }).textContent).toContain('Every household with a street address is in the directory and on the Member Map.');
     expect(document.querySelectorAll('mark').length).toBeGreaterThan(0);
     expect(screen.getByText(/1 of 3 questions mentions that/)).toBeInTheDocument();
     // A match can still be closed by hand.

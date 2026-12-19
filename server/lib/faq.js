@@ -118,7 +118,7 @@ const FAQS = [
     id: 'edit-family', topic: 'household', audience: 'everyone',
     q: 'Can I change the details for my spouse or children?',
     blocks: [
-      { p: 'Yes, if you are a parent in the household. Your household is everyone who shares your street address. Each parent can change everybody\'s details, the family photo, the household\'s address and whether your home shows on the Member Map. Neither parent is above the other: both can change everything.' },
+      { p: 'Yes, if you are a parent in the household. Your household is everyone who shares your street address. Each parent can change everybody\'s details, the family photo and the household\'s address. Neither parent is above the other: both can change everything.' },
       { p: 'A child can keep their own entry up to date but cannot change anybody else\'s. The portal counts someone as a child when Work & School says they are a K-12 student, or when their birthday shows they are under 18. Everybody else at the address counts as a parent.' },
     ],
   },
@@ -192,10 +192,10 @@ const FAQS = [
   },
   {
     id: 'map-off', topic: 'privacy', audience: 'everyone',
-    q: 'Can we keep our home off the Member Map?',
+    q: 'Can we keep our home off the Member Map or out of the directory?',
     blocks: [
-      { p: 'Yes. Open **Our Church Family → Member Directory**, choose the **Member Map** tab, and untick **Show our home on the Member Map**. Any parent in the household can change it.' },
-      { p: 'The map only shows approved members what the directory already shows them, so your address still appears on your family\'s card in the directory.' },
+      { p: 'No. Every household with a street address is in the directory and on the Member Map, so the congregation can find one another. Both are seen only by signed-in, approved members.' },
+      { p: 'You can correct your address on **Settings**, or use **Move household** if you have moved. If you have a safety concern, talk to the church office, who can leave a household off the map.' },
     ],
   },
   {
@@ -286,7 +286,7 @@ const FAQS = [
     q: 'What is the Member Map?',
     blocks: [
       { p: 'The **Member Map** tab of the Member Directory shows each household with a street address as a pin on a map, with the church buildings marked too. Choose **Map**, **Grid** or **Map + Grid** to see the map, the family cards or both, and search it by name or street.' },
-      { p: 'A household is not on the map when the directory has no street address for it, or when it has asked to be left off.' },
+      { p: 'A household is not on the map when the directory has no street address for it, or when the church office has left it off.' },
     ],
   },
   {

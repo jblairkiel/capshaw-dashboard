@@ -136,27 +136,9 @@ function ChurchBuildings({ places, onShow }) {
   );
 }
 
-function OwnHousehold({ mine, onChange, saving }) {
-  if (!mine) return null;
-  return (
-    <label className="flex items-center gap-2 text-sm text-gray-600">
-      <input
-        type="checkbox"
-        checked={!mine.hidden}
-        // Only a parent at the address may change this; anyone else sees it.
-        disabled={saving || mine.canChange === false}
-        onChange={e => onChange(!e.target.checked)}
-      />
-      Show our home on the Member Map
-      {mine.canChange === false && <span className="text-xs text-gray-400">(a parent can change this)</span>}
-    </label>
-  );
-}
-
 export default function MemberMap() {
   const [data,    setData]    = useState(null);
   const [error,   setError]   = useState('');
-  const [saving,  setSaving]  = useState(false);
   // Bumped when the pins change, so the frame loads the new set.
   const [frameVersion, setFrameVersion] = useState(0);
   const [layout,   setLayoutState] = useState(rememberedLayout);
@@ -189,25 +171,6 @@ export default function MemberMap() {
     load();
     return () => { alive.current = false; };
   }, [load]);
-
-  async function setHidden(hidden) {
-    setSaving(true); setError('');
-    try {
-      const res = await fetch(`${API}/household/${data.mine.personId}`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hidden }),
-      });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error);
-      await load();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  }
 
   // The search box is only shown with the grid, so it only narrows the map then.
   const words = layout === 'map' ? '' : search.trim().toLowerCase();
@@ -269,7 +232,7 @@ export default function MemberMap() {
       );
   }
 
-  const { configured, pins, notFound, pending, hidden, problem, mine, canKeep } = data;
+  const { configured, pins, notFound, pending, hidden, problem, canKeep } = data;
   const places = data.places || [];
   const withMap  = layout !== 'grid';
   const withGrid = layout !== 'map';
@@ -283,7 +246,6 @@ export default function MemberMap() {
             : `${households.length} ${households.length === 1 ? 'home' : 'homes'} with an address`}
           {pending > 0 && !problem && ` · finding ${pending} more…`}
         </p>
-        <OwnHousehold mine={mine} onChange={setHidden} saving={saving} />
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -377,7 +339,7 @@ export default function MemberMap() {
 
       {canKeep && hidden > 0 && (
         <p className="text-xs text-gray-400">
-          {hidden} {hidden === 1 ? 'household has' : 'households have'} asked to be left off the map.
+          {hidden} {hidden === 1 ? 'household is' : 'households are'} left off the map by the church office.
         </p>
       )}
     </div>

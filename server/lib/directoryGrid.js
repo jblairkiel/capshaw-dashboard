@@ -73,8 +73,9 @@ const COLUMNS = [
     options: [['yes', 'Yes'], ['no', 'No']] },
   { key: 'has_account', label: 'Has a sign-in', kind: 'readonly',
     options: [['yes', 'Yes'], ['no', 'No']] },
-  // A household's own "leave us off the Member Map" (lib/memberMap.js). Shown
-  // so the keeper knows; it is the household's choice, so not editable here.
+  // A household the church office has left off the Member Map
+  // (lib/memberMap.js). Shown so the keeper knows; it is set for a whole
+  // household at once from the map's own route, so not editable here.
   { key: 'map_hidden',  label: 'Left off the map', kind: 'readonly',
     options: [['yes', 'Yes'], ['no', 'No']] },
   { key: 'notes',       label: 'Notes',       kind: 'text', source: 'directory' },
