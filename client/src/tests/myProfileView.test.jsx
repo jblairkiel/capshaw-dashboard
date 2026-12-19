@@ -320,3 +320,45 @@ describe('MyProfileView — the family photo', () => {
     undo();
   });
 });
+
+describe('MyProfileView — what a child may change', () => {
+  // Signed in as Sam, a child: only Sam's own card can be changed, and the
+  // family photo is a parent's to change.
+  const asChild = () => mockApi({
+    me: {
+      person: { ...SAM, can_edit: true },
+      household: [{ ...RAY, can_edit: false }, { ...SAM, can_edit: true }],
+      canEditHousehold: false,
+    },
+  });
+
+  test('their own card can be saved, a parent\'s is read-only', async () => {
+    asChild();
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    await screen.findByText('Ray Harris');
+    expect(within(card('Sam Harris')).getByRole('button', { name: 'Save details' })).toBeInTheDocument();
+
+    const ray = card('Ray Harris');
+    fireEvent.click(within(ray).getByRole('button', { expanded: false }));
+    expect(within(ray).getByText('Contact details')).toBeInTheDocument();
+    expect(within(ray).queryByRole('button', { name: 'Save details' })).not.toBeInTheDocument();
+  });
+
+  test('the family photo has no buttons, and the page says a parent can change everyone', async () => {
+    asChild();
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    await screen.findByText('Ray Harris');
+    const photo = screen.getByRole('region', { name: 'Family photo' });
+    expect(within(photo).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText(/A parent in your household can change everyone/)).toBeInTheDocument();
+  });
+
+  test('a parent sees every card editable and no such note', async () => {
+    mockApi({ me: { household: [{ ...RAY, can_edit: true }, { ...SAM, can_edit: true }], canEditHousehold: true } });
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    await screen.findByText('Ray Harris');
+    expect(screen.queryByText(/A parent in your household can change everyone/)).not.toBeInTheDocument();
+    const photo = screen.getByRole('region', { name: 'Family photo' });
+    expect(within(photo).getByRole('button', { name: 'Add a family photo' })).toBeInTheDocument();
+  });
+});
