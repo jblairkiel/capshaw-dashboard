@@ -17,7 +17,7 @@ import HowItWorksView from './HowItWorksView';
 // A tab once opened stays drawn, only hidden, so going back to it keeps its
 // search and whatever was open.
 
-export const HELP_TABS = [
+const HELP_TABS = [
   { id: 'faq',          label: "FAQ's" },
   { id: 'how-it-works', label: 'How it works' },
 ];

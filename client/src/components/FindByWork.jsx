@@ -349,7 +349,7 @@ export default function FindByWork({ query, onQuery, canKeep = false }) {
 
       {fields?.sources?.onet?.release && (
         <p className="text-[11px] text-gray-400">
-          Job titles from the O*NET {fields.sources.onet.release} Database (U.S. Department of Labor), used under CC BY 4.0 and trimmed for this site. More on the How it works tab of FAQ's/How it works.
+          Job titles from the O*NET {fields.sources.onet.release} Database (U.S. Department of Labor), used under CC BY 4.0 and trimmed for this site. More on the How it works tab of FAQ&apos;s/How it works.
         </p>
       )}
     </div>
