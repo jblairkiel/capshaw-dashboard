@@ -8,6 +8,21 @@
 // edit in an obvious place.
 const path = require('path');
 
+// "Name | phone" → { name, phone }, or null when unset.
+function parseEvangelist(value) {
+  const [name, phone = ''] = String(value || '').split('|').map(p => p.trim());
+  return name ? { name, phone } : null;
+}
+
+// "Name <email>; Name <email>" → [{ name, email }]. An entry with no address
+// in angle brackets is taken as a bare address.
+function parseAdmins(value) {
+  return String(value || '').split(';').map(p => p.trim()).filter(Boolean).map(entry => {
+    const m = entry.match(/^(.*?)\s*<([^>]+)>$/);
+    return m ? { name: m[1].trim() || m[2].trim(), email: m[2].trim() } : { name: entry, email: entry };
+  });
+}
+
 module.exports = {
   masthead: 'Capshaw Church of Christ Newsletter',
 
@@ -46,8 +61,11 @@ module.exports = {
   // ─── Leadership ─────────────────────────────────────────────────────────────
 
   // The congregation's evangelist. There is no table for this — one man, named
-  // on the newsletter beneath the elders.
-  evangelist: { name: 'Buc Chumbley', phone: '(256) 777-1065' },
+  // on the newsletter beneath the elders. Set on the server, never in the
+  // code, because this repository is public:
+  //   BULLETIN_EVANGELIST="Name | (256) 555-0100"
+  // Unset, the newsletter leaves the line out.
+  get evangelist() { return parseEvangelist(process.env.BULLETIN_EVANGELIST); },
 
   // How much of a deacon's responsibilities the newsletter prints. Sixteen
   // deacons each carrying a full description turned that block into a wall of
@@ -75,10 +93,10 @@ module.exports = {
 
   // Whoever to write to about the site itself. Not a distribution group —
   // these are people, listed by name.
-  websiteAdmins: [
-    { name: 'Blair Kiel',    email: 'jblairkiel@gmail.com' },
-    { name: 'Darren Winland', email: 'darrenwinland@gmail.com' },
-  ],
+  // Set on the server, never in the code, because this repository is public:
+  //   BULLETIN_WEBSITE_ADMINS="Name <name@example.com>; Other Name <other@example.com>"
+  // Unset, the newsletter leaves the panel out.
+  get websiteAdmins() { return parseAdmins(process.env.BULLETIN_WEBSITE_ADMINS); },
 
   // ─── Find us ────────────────────────────────────────────────────────────────
 

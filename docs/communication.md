@@ -120,15 +120,15 @@ for approval" nudge to the admins, and the "your account is ready" to the person
 
 While `MAIL_REDIRECT_TO` is set, **every** message is delivered to that one
 address instead of its real recipient, with the intended recipient recorded on
-the row and stated at the top of the body. It defaults to
-`jblairkiel@gmail.com`, so real delivery has to be opted into rather than
+the row and stated at the top of the body. Left unset, it defaults to an
+address no mail server delivers to, so real delivery has to be opted into rather than
 avoided — a mistake in a workflow, a group, or a test cannot mail the
 congregation. Clearing `MAIL_REDIRECT_TO` is the single explicit step that lets
 this site write to real people.
 
 | Variable | Effect |
 |---|---|
-| `MAIL_REDIRECT_TO` | Everything goes here instead of the real recipient. Defaults to `jblairkiel@gmail.com`. **Clear it to send for real.** |
+| `MAIL_REDIRECT_TO` | Everything goes here instead of the real recipient. Set it on the server to the inbox that should collect test mail. Unset, mail goes nowhere. **Set it empty to send for real.** |
 | `SMTP_HOST` / `SMTP_PORT` | Mail server. With no host, messages queue but are not sent — nothing is lost. |
 | `SMTP_USER` / `SMTP_PASS` | Credentials, if the server needs them. |
 | `MAIL_FROM` | The From address. |
@@ -220,7 +220,7 @@ name, rather than being another view of records the portal already shows.
 ### Changing the parts that are not records
 
 Both lists are ordered by surname, not by the name as typed — `ORDER BY name`
-would open the deacons with Adam Mowrer. A deacon may look after several
+would open the deacons with Abel Morrow. A deacon may look after several
 things and the Elders & Deacons page lists them all; the newsletter has room
 for one, so it prints the first, and takes the first of a line that packs
 several together ('Treasurer & Finance / New Building'). What is left is

@@ -5,7 +5,7 @@ import MailDeliveryView from '../components/MailDeliveryView';
 const BASE = {
   success: true,
   redirecting: true,
-  redirectTo: 'jblairkiel@gmail.com',
+  redirectTo: 'test-mail@example.com',
   all: { on: false },
   kept: 1,
   roles: [
@@ -37,7 +37,7 @@ describe('Email Delivery', () => {
     mockApi();
     render(<MailDeliveryView />);
     expect(await screen.findByText(/Test mode is on/)).toBeInTheDocument();
-    expect(screen.getAllByText('jblairkiel@gmail.com').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('test-mail@example.com').length).toBeGreaterThan(0);
     const now = screen.getByRole('region', { name: 'Who gets their own email now' });
     expect(within(now).getByText('Second Song Keeper')).toBeInTheDocument();
     expect(within(now).getByText('As Song Tracker')).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('Email Delivery', () => {
   test('when nothing is turned on, says everything comes to the redirect address', async () => {
     mockApi({ ...BASE, real: [] });
     render(<MailDeliveryView />);
-    expect(await screen.findByText(/Nobody\. Every email goes to jblairkiel@gmail.com/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nobody\. Every email goes to test-mail@example.com/)).toBeInTheDocument();
   });
 
   test('a role is switched on and off, and says who holds it', async () => {

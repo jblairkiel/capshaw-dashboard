@@ -51,18 +51,18 @@ describe('the typed half, week to week', () => {
 
   test('a fresh week inherits the previous one, except the collection', () => {
     issues.save('2026-04-26', {
-      ongoing:  'Dean Coffield\nRuby Rundt',
-      shut_ins: 'Sharrin Baird',
+      ongoing:  'Dorian Coldwell\nRosamund Rendle',
+      shut_ins: 'Sabine Bairstow',
       offering: '$7,125',
       building: '$87,450 (35%)',
-      group_notes: { 'group-1': { leader: 'Hunter Reece', note: '' } },
+      group_notes: { 'group-1': { leader: 'Hollis Rook', note: '' } },
     });
 
     const draft = issues.draftFor(SUNDAY);
     expect(draft.saved).toBe(false);
     expect(draft.carriedFrom).toBe('2026-04-26');
-    expect(draft.issue.ongoing).toBe('Dean Coffield\nRuby Rundt');
-    expect(draft.issue.group_notes['group-1'].leader).toBe('Hunter Reece');
+    expect(draft.issue.ongoing).toBe('Dorian Coldwell\nRosamund Rendle');
+    expect(draft.issue.group_notes['group-1'].leader).toBe('Hollis Rook');
     // The building total is cumulative and carries; last week's collection is
     // last week's fact and does not.
     expect(draft.issue.building).toBe('$87,450 (35%)');
@@ -77,7 +77,7 @@ describe('the typed half, week to week', () => {
   });
 
   test('a line per entry, and blank lines are not entries', () => {
-    expect(issues.lines('  Dean Coffield \n\n Ruby Rundt \n')).toEqual(['Dean Coffield', 'Ruby Rundt']);
+    expect(issues.lines('  Dorian Coldwell \n\n Rosamund Rendle \n')).toEqual(['Dorian Coldwell', 'Rosamund Rendle']);
     expect(issues.lines('')).toEqual([]);
   });
 
@@ -110,44 +110,49 @@ describe('composing the two halves', () => {
   test('the queried sections and the typed ones arrive together', () => {
     db.prepare('INSERT INTO announcements (title,event_date,active) VALUES (?,?,1)').run('Potluck', '2026-05-10');
     db.prepare('INSERT INTO attendance (date,service,count) VALUES (?,?,?)').run('04/26/26', 'Sunday AM Worship', 250);
-    db.prepare('INSERT INTO elders (id,name) VALUES (1,?)').run('Barry Britnell');
+    db.prepare('INSERT INTO elders (id,name) VALUES (1,?)').run('Bertram Brightwell');
     issues.save(SUNDAY, {
       quote: 'Let us not become weary in doing good', quote_ref: 'Gal. 6:9',
-      ongoing: 'Dean Coffield', offering: '$7,125',
-      group_notes: { 'group-1': { leader: 'Hunter Reece', note: 'Meeting May 17' } },
+      ongoing: 'Dorian Coldwell', offering: '$7,125',
+      group_notes: { 'group-1': { leader: 'Hollis Rook', note: 'Meeting May 17' } },
     });
 
+    process.env.BULLETIN_WEBSITE_ADMINS = 'Sample Admin <admin@example.com>';
+    process.env.BULLETIN_EVANGELIST = 'Sample Evangelist | (256) 555-0165';
     const b = issues.compose(SUNDAY);
+    delete process.env.BULLETIN_WEBSITE_ADMINS;
+    delete process.env.BULLETIN_EVANGELIST;
     expect(b.sundayLabel).toBe('May 3, 2026');
     expect(b.masthead).toBe('Capshaw Church of Christ Newsletter');
     expect(b.quoteRef).toBe('Gal. 6:9');
     expect(b.reminders).toContain('Potluck May 10');
-    expect(b.prayer.ongoing).toEqual(['Dean Coffield']);
+    expect(b.prayer.ongoing).toEqual(['Dorian Coldwell']);
     expect(b.prayer.evangelistLines).toEqual([]);
     expect(b.lastWeek).toMatchObject({ sunday: 250, offering: '$7,125', offeringTyped: '$7,125', offeringFromContributions: null });
     // The leadership reads as a running paragraph with the names in bold.
-    expect(b.leadership.elders).toEqual([{ text: 'Barry Britnell', bold: true }]);
-    expect(b.groups[0]).toMatchObject({ name: 'Group 1', leader: 'Hunter Reece', note: 'Meeting May 17' });
+    expect(b.leadership.elders).toEqual([{ text: 'Bertram Brightwell', bold: true }]);
+    expect(b.groups[0]).toMatchObject({ name: 'Group 1', leader: 'Hollis Rook', note: 'Meeting May 17' });
     expect(b.serviceTimes).toMatch(/Sunday AM Worship/);
     expect(b.dutyRoster.sunday.dates).toEqual(['2026-05-03', '2026-05-10']);
     expect(b.contacts.groups.map(c => c.label)).toEqual(['Announcements', 'Elder correspondence']);
-    expect(b.contacts.admins.length).toBeGreaterThan(0);
+    expect(b.contacts.admins).toEqual([{ name: 'Sample Admin', email: 'admin@example.com' }]);
+    expect(b.leadership.evangelist).toEqual({ name: 'Sample Evangelist', phone: '(256) 555-0165' });
   });
 
   test('a name and what follows it are separate runs, so one can be bold', () => {
-    issues.save(SUNDAY, { evangelists: 'Samuel Lopez – Ocosingo, Mexico\nWes Webb – High Springs, Florida' });
+    issues.save(SUNDAY, { evangelists: 'Silas Moreno – Oaxaca, Mexico\nWade Ellery – Ocala, Florida' });
     const { prayer } = issues.compose(SUNDAY);
     expect(prayer.evangelists).toEqual([
-      { text: 'Samuel Lopez', bold: true },
-      { text: ' – Ocosingo, Mexico', bold: false },
+      { text: 'Silas Moreno', bold: true },
+      { text: ' – Oaxaca, Mexico', bold: false },
       { text: '; ', bold: false },
-      { text: 'Wes Webb', bold: true },
-      { text: ' – High Springs, Florida', bold: false },
+      { text: 'Wade Ellery', bold: true },
+      { text: ' – Ocala, Florida', bold: false },
     ]);
   });
 
   test('saving the list back unchanged leaves it unchanged (#94)', () => {
-    const typed = 'Samuel Lopez – Ocosingo, Mexico\nWes Webb – High Springs, Florida';
+    const typed = 'Silas Moreno – Oaxaca, Mexico\nWade Ellery – Ocala, Florida';
     issues.save(SUNDAY, { evangelists: typed });
     // What the form does: load the week, then save what it shows.
     const shown = issues.compose(SUNDAY).prayer.evangelistLines.join('\n');
@@ -180,13 +185,13 @@ describe('composing the two halves', () => {
     });
 
     test('the newsletter prints only the primary one', () => {
-      db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Greg Reece');
+      db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Gideon Rook');
       const ins = db.prepare('INSERT INTO deacon_duties (deacon_id,duty,position) VALUES (1,?,?)');
       ins.run('Upper Ed', 0);
       ins.run('Workroom', 1);
 
       const text = issues.compose(SUNDAY).leadership.deacons.map(s => s.text).join('');
-      expect(text).toBe('Greg Reece (Upper Ed)');
+      expect(text).toBe('Gideon Rook (Upper Ed)');
       expect(text).not.toContain('Workroom');
     });
   });
@@ -221,20 +226,20 @@ describe('composing the two halves', () => {
     test('the newsletter prints the clipped form', () => {
       // A primary responsibility that is one long phrase, so the clip is what
       // shortens it rather than the split on its own.
-      db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Dick Chittam');
+      db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Dudley Chilcott');
       db.prepare('INSERT INTO deacon_duties (deacon_id,duty,position) VALUES (1,?,0)')
         .run('Attendance, Insurance and Legal Matters');
 
       const text = issues.compose(SUNDAY).leadership.deacons.map(s => s.text).join('');
-      expect(text).toBe('Dick Chittam (Attendance, Insurance and\u2026)');
+      expect(text).toBe('Dudley Chilcott (Attendance, Insurance and\u2026)');
     });
   });
 
   test('a deacon\'s responsibilities are bracketed after the name', () => {
-    db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Michael Bacci');
+    db.prepare('INSERT INTO deacons (id,name) VALUES (1,?)').run('Milo Babbage');
     db.prepare('INSERT INTO deacon_duties (deacon_id,duty,position) VALUES (1,?,0)').run('Treasurer & Finance');
     expect(issues.compose(SUNDAY).leadership.deacons).toEqual([
-      { text: 'Michael Bacci', bold: true },
+      { text: 'Milo Babbage', bold: true },
       { text: ' (Treasurer & Finance)', bold: false },
     ]);
   });
@@ -275,14 +280,14 @@ describe('who may do what', () => {
   });
 
   test('whoever looks after the newsletter may write it', async () => {
-    const res = await request(buildApp(EDITOR)).put(`/api/bulletin/${SUNDAY}`).send({ ongoing: 'Dean Coffield' });
+    const res = await request(buildApp(EDITOR)).put(`/api/bulletin/${SUNDAY}`).send({ ongoing: 'Dorian Coldwell' });
     expect(res.status).toBe(200);
-    expect(res.body.bulletin.prayer.ongoing).toEqual(['Dean Coffield']);
-    expect(issues.find(SUNDAY).ongoing).toBe('Dean Coffield');
+    expect(res.body.bulletin.prayer.ongoing).toEqual(['Dorian Coldwell']);
+    expect(issues.find(SUNDAY).ongoing).toBe('Dorian Coldwell');
   });
 
   test('writing a week is recorded in the history', async () => {
-    await request(buildApp(EDITOR)).put(`/api/bulletin/${SUNDAY}`).send({ ongoing: 'Dean Coffield' });
+    await request(buildApp(EDITOR)).put(`/api/bulletin/${SUNDAY}`).send({ ongoing: 'Dorian Coldwell' });
     const log = db.prepare("SELECT * FROM action_log WHERE area = 'bulletin' ORDER BY id DESC").all();
     expect(log[0].summary).toBe('Wrote the newsletter for May 3, 2026');
   });
@@ -296,11 +301,11 @@ describe('who may do what', () => {
 describe('the exports', () => {
   beforeEach(() => {
     db.prepare('INSERT INTO attendance (date,service,count) VALUES (?,?,?)').run('04/26/26', 'Sunday AM Worship', 250);
-    db.prepare('INSERT INTO elders (id,name) VALUES (1,?)').run('Barry Britnell');
+    db.prepare('INSERT INTO elders (id,name) VALUES (1,?)').run('Bertram Brightwell');
     issues.save(SUNDAY, {
       quote: 'Let us not become weary in doing good', quote_ref: 'Gal. 6:9',
-      ongoing: 'Dean Coffield & Ruby Rundt',
-      shut_ins: 'Sharrin Baird',
+      ongoing: 'Dorian Coldwell & Rosamund Rendle',
+      shut_ins: 'Sabine Bairstow',
       offering: '$7,125',
     });
   });
@@ -342,11 +347,11 @@ describe('the exports', () => {
     expect(html).toContain('May 3, 2026');
     expect(html).toContain('Gal. 6:9');
     expect(html).toContain('Sunday attendance: 250');
-    expect(html).toContain('Barry Britnell');
+    expect(html).toContain('Bertram Brightwell');
     expect(html).toContain('Duty Roster');
     expect(html).toContain('FIND US:');
     // An ampersand in a name is the thing that makes invalid XML if unescaped.
-    expect(html).toContain('Dean Coffield &amp; Ruby Rundt');
+    expect(html).toContain('Dorian Coldwell &amp; Rosamund Rendle');
   });
 
   test('the .pdf is a PDF', async () => {
@@ -416,7 +421,7 @@ describe('emailing the newsletter', () => {
   beforeEach(() => {
     db.prepare('DELETE FROM mail_outbox').run();
     db.prepare('DELETE FROM mail_group_members').run();
-    issues.save(SUNDAY, { ongoing: 'Dean Coffield' });
+    issues.save(SUNDAY, { ongoing: 'Dorian Coldwell' });
   });
 
   test('lists every mailing list and how many on it can be reached', async () => {

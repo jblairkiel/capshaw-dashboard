@@ -19,14 +19,14 @@ function card(id, src, title) {
 
 describe('parseDirectoryFamilies', () => {
   const html =
-    card('328', '/media/uploads/photos/families/thumbs/328.jpg?h=1757592046', 'Allen, Josh &amp; Tylan (Lincoln, and Saylor)') +
-    card('999', '/media/frontend/members/no-image.jpg', 'Reaves, Will');
+    card('328', '/media/uploads/photos/families/thumbs/328.jpg?h=1757592046', 'Fenwick, Corin &amp; Mabry (Tobin, and Wren)') +
+    card('999', '/media/frontend/members/no-image.jpg', 'Thorne, Ansel');
 
   test('reads the family id, name and both photo sizes', () => {
     const [fam] = parseDirectoryFamilies(html);
     expect(fam).toMatchObject({
       familyId:   '328',
-      familyName: 'Allen, Josh & Tylan (Lincoln, and Saylor)',
+      familyName: 'Fenwick, Corin & Mabry (Tobin, and Wren)',
       thumbUrl:   '/media/uploads/photos/families/thumbs/328.jpg?h=1757592046',
       fullUrl:    '/media/uploads/photos/families/328.jpg?h=1757592046',
       version:    '1757592046',
@@ -90,16 +90,16 @@ describe('photoStore.savePhoto from raw bytes', () => {
 describe('syncDirectory with a pre-stored photo', () => {
   test('takes the filename the scrape already saved', () => {
     const db = createMemoryDb();
-    syncDirectory(db, [{ name: 'Josh Allen', photo: { file: 'abc123.jpg', version: '1' } }], { savePhoto: null });
-    expect(db.prepare('SELECT photo FROM directory WHERE name = ?').get('Josh Allen').photo).toBe('abc123.jpg');
+    syncDirectory(db, [{ name: 'Corin Fenwick', photo: { file: 'abc123.jpg', version: '1' } }], { savePhoto: null });
+    expect(db.prepare('SELECT photo FROM directory WHERE name = ?').get('Corin Fenwick').photo).toBe('abc123.jpg');
   });
 
   test('everyone in a family points at the one portrait', () => {
     const db = createMemoryDb();
     const photo = { file: 'shared.jpg', version: '1' };
     syncDirectory(db, [
-      { name: 'Josh Allen',  photo },
-      { name: 'Tylan Allen', photo },
+      { name: 'Corin Fenwick',  photo },
+      { name: 'Mabry Fenwick', photo },
     ], { savePhoto: null });
 
     const rows = db.prepare('SELECT photo FROM directory ORDER BY name').all();
@@ -108,18 +108,18 @@ describe('syncDirectory with a pre-stored photo', () => {
 
   test('a person with no photo is left blank rather than broken', () => {
     const db = createMemoryDb();
-    syncDirectory(db, [{ name: 'Will Reaves', photo: null }], { savePhoto: null });
-    expect(db.prepare('SELECT photo FROM directory WHERE name = ?').get('Will Reaves').photo).toBe('');
+    syncDirectory(db, [{ name: 'Ansel Thorne', photo: null }], { savePhoto: null });
+    expect(db.prepare('SELECT photo FROM directory WHERE name = ?').get('Ansel Thorne').photo).toBe('');
   });
 
   test('ids survive a re-scrape, so accounts and preferences stay attached', () => {
     const db = createMemoryDb();
-    const people = [{ name: 'Josh Allen', photo: { file: 'a.jpg' } }];
+    const people = [{ name: 'Corin Fenwick', photo: { file: 'a.jpg' } }];
     syncDirectory(db, people, { savePhoto: null });
-    const first = db.prepare('SELECT id FROM directory WHERE name = ?').get('Josh Allen').id;
+    const first = db.prepare('SELECT id FROM directory WHERE name = ?').get('Corin Fenwick').id;
 
     syncDirectory(db, people, { savePhoto: null });
-    expect(db.prepare('SELECT id FROM directory WHERE name = ?').get('Josh Allen').id).toBe(first);
+    expect(db.prepare('SELECT id FROM directory WHERE name = ?').get('Corin Fenwick').id).toBe(first);
   });
 });
 
@@ -131,7 +131,7 @@ describe('syncDirectory with a pre-stored photo', () => {
 describe('an empty people list', () => {
   test('would delete unlinked people, which is why the scraper refuses to pass one', () => {
     const db = createMemoryDb();
-    syncDirectory(db, [{ name: 'Josh Allen' }, { name: 'Tylan Allen' }], { savePhoto: null });
+    syncDirectory(db, [{ name: 'Corin Fenwick' }, { name: 'Mabry Fenwick' }], { savePhoto: null });
     expect(db.prepare('SELECT COUNT(*) n FROM directory').get().n).toBe(2);
 
     // Demonstrates the hazard the guard in _saveScraped exists to prevent.
@@ -141,14 +141,14 @@ describe('an empty people list', () => {
 
   test('leaves alone anyone an account or a preference is attached to', () => {
     const db = createMemoryDb();
-    syncDirectory(db, [{ name: 'Josh Allen' }, { name: 'Tylan Allen' }], { savePhoto: null });
-    const josh = db.prepare('SELECT id FROM directory WHERE name = ?').get('Josh Allen').id;
-    db.prepare("INSERT INTO users (provider, provider_id, name, role, directory_id) VALUES ('google','g1','Josh Allen','approved',?)").run(josh);
+    syncDirectory(db, [{ name: 'Corin Fenwick' }, { name: 'Mabry Fenwick' }], { savePhoto: null });
+    const josh = db.prepare('SELECT id FROM directory WHERE name = ?').get('Corin Fenwick').id;
+    db.prepare("INSERT INTO users (provider, provider_id, name, role, directory_id) VALUES ('google','g1','Corin Fenwick','approved',?)").run(josh);
 
     syncDirectory(db, [], { savePhoto: null });
 
     const left = db.prepare('SELECT name FROM directory').all().map(r => r.name);
-    expect(left).toEqual(['Josh Allen']);
+    expect(left).toEqual(['Corin Fenwick']);
   });
 });
 
@@ -160,7 +160,7 @@ describe('pruning', () => {
     try {
       // A fixture database, a fresh install and a failed scrape all look like
       // this. None of them should cost us the photo library.
-      syncDirectory(createMemoryDb(), [{ name: 'Josh Allen' }]);
+      syncDirectory(createMemoryDb(), [{ name: 'Corin Fenwick' }]);
       expect(photoStore.exists(file)).toBe(true);
     } finally {
       fs.rmSync(path.join(photoStore.PHOTO_DIR, file), { force: true });
@@ -172,7 +172,7 @@ describe('pruning', () => {
     const drop = photoStore.savePhoto({ buffer: PNG_BYTES });
     try {
       const db = createMemoryDb();
-      syncDirectory(db, [{ name: 'Josh Allen', photo: { file: keep } }]);
+      syncDirectory(db, [{ name: 'Corin Fenwick', photo: { file: keep } }]);
       expect(photoStore.exists(keep)).toBe(true);
       expect(photoStore.exists(drop)).toBe(false);
     } finally {

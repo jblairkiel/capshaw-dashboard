@@ -148,7 +148,7 @@ function segment(text, bold = false) {
   return { text, bold };
 }
 
-// 'Samuel Lopez – Ocosingo, Mexico' → the name bold, the rest plain. The split
+// 'Silas Moreno – Oaxaca, Mexico' → the name bold, the rest plain. The split
 // is on the first dash of either kind; a line without one is all name, which is
 // what a bare list of people should look like.
 function splitName(entry) {

@@ -8,7 +8,7 @@ const GROUPS = {
     { id: 1, key: 'elders',        name: 'Elders',        description: 'The eldership', memberCount: 2, reachable: 1, missing: ['Jo Harris'] },
     { id: 2, key: 'announcements', name: 'Announcements', description: 'Everyone',      memberCount: 0, reachable: 0, missing: [] },
   ],
-  mail: { configured: false, redirecting: true, redirectTo: 'jblairkiel@gmail.com', from: 'Capshaw <jblairkiel@gmail.com>' },
+  mail: { configured: false, redirecting: true, redirectTo: 'test-mail@example.com', from: 'Capshaw <test-mail@example.com>' },
 };
 
 const DETAIL = {
@@ -40,7 +40,7 @@ describe('MailGroupsView', () => {
   test('warns prominently that mail is being redirected to the test account', async () => {
     render(<MailGroupsView />);
     expect(await screen.findByText(/test mode/i)).toBeInTheDocument();
-    expect(screen.getByText('jblairkiel@gmail.com')).toBeInTheDocument();
+    expect(screen.getByText('test-mail@example.com')).toBeInTheDocument();
   });
 
   test('says when no mail server is set up, and that nothing is lost', async () => {

@@ -60,7 +60,7 @@ describe('GET /api/mail/groups', () => {
 
   test('reports the test redirect so the UI can warn about it', async () => {
     const res = await request(buildApp(ADMIN)).get('/api/mail/groups');
-    expect(res.body.mail).toMatchObject({ redirecting: true, redirectTo: 'jblairkiel@gmail.com' });
+    expect(res.body.mail).toMatchObject({ redirecting: true, redirectTo: 'mail-redirect@example.invalid' });
   });
 });
 
