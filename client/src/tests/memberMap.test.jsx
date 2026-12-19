@@ -5,8 +5,8 @@ import DirectoryView from '../components/DirectoryView';
 
 // The directory's Member Map tab: the list it falls back to without a Google
 // key, the framed map once there is one, asking again while addresses are
-// still being looked up, the keeper's notes, and a household leaving itself
-// off the map.
+// still being looked up, the keeper's notes, and that a member has no way to
+// take their own home off the map.
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
@@ -18,7 +18,7 @@ const LEE    = { key: '5 elm st|35750', familyName: 'Lee', members: ['Ann Lee'],
 const data = over => ({
   success: true, configured: true, mapId: '', households: [HARRIS, LEE],
   pins: [{ ...HARRIS, lat: 34.9, lng: -86.6 }, { ...LEE, lat: 34.8, lng: -86.5 }],
-  notFound: [], pending: 0, hidden: 0, problem: '', mine: null, canKeep: false, ...over,
+  notFound: [], pending: 0, hidden: 0, problem: '', canKeep: false, ...over,
 });
 
 function mockApi(answers, put) {
@@ -87,18 +87,18 @@ describe('MemberMap', () => {
     expect(await screen.findByText(/finding 3 more/)).toBeInTheDocument();
   });
 
-  test('the keeper sees addresses Google could not place and how many households asked to be left off', async () => {
+  test('the keeper sees addresses Google could not place and how many households are left off', async () => {
     mockApi([data({ canKeep: true, notFound: [LEE], hidden: 2 })]);
     render(<MemberMap />);
     expect(await screen.findByText(/Google could not place this address/)).toBeInTheDocument();
-    expect(screen.getByText('2 households have asked to be left off the map.')).toBeInTheDocument();
+    expect(screen.getByText('2 households are left off the map by the church office.')).toBeInTheDocument();
   });
 
   test('plural wording for several unplaced addresses and one hidden household', async () => {
     mockApi([data({ canKeep: true, notFound: [HARRIS, LEE], hidden: 1 })]);
     render(<MemberMap />);
     expect(await screen.findByText(/Google could not place these addresses\. Check them/)).toBeInTheDocument();
-    expect(screen.getByText('1 household has asked to be left off the map.')).toBeInTheDocument();
+    expect(screen.getByText('1 household is left off the map by the church office.')).toBeInTheDocument();
   });
 
   test('a member does not see the keeper notes', async () => {
@@ -106,38 +106,16 @@ describe('MemberMap', () => {
     render(<MemberMap />);
     await screen.findByTitle('Member Map');
     expect(screen.queryByText(/could not place/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/asked to be left off/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/left off the map/)).not.toBeInTheDocument();
   });
 
-  test('a household leaves itself off the map', async () => {
-    const fetchMock = mockApi(
-      [data({ mine: { personId: 7, hidden: false } }), data({ mine: { personId: 7, hidden: true } })],
-      { success: true, hidden: true },
-    );
+  test('a member has no switch to take their home off the map', async () => {
+    const fetchMock = mockApi([data()]);
     render(<MemberMap />);
-    const box = await screen.findByRole('checkbox', { name: 'Show our home on the Member Map' });
-    expect(box).toBeChecked();
-    fireEvent.click(box);
-    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked());
-    const put = fetchMock.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe('/api/member-map/household/7');
-    expect(JSON.parse(put[1].body)).toEqual({ hidden: true });
-  });
-
-  test('a refused change is shown', async () => {
-    mockApi([data({ mine: { personId: 7, hidden: true } })], { success: false, error: 'You can only change this for your own household' });
-    render(<MemberMap />);
-    fireEvent.click(await screen.findByRole('checkbox'));
-    expect(await screen.findByText('You can only change this for your own household')).toBeInTheDocument();
-  });
-
-  test('a child sees the choice but cannot change it', async () => {
-    mockApi([data({ mine: { personId: 7, hidden: false, canChange: false } })]);
-    render(<MemberMap />);
-    const box = await screen.findByRole('checkbox', { name: /Show our home on the Member Map/ });
-    expect(box).toBeChecked();
-    expect(box).toBeDisabled();
-    expect(screen.getByText('(a parent can change this)')).toBeInTheDocument();
+    await screen.findByTitle('Member Map');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Show our home/)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, o]) => o?.method === 'PUT')).toBe(false);
   });
 
   test('a failed load says so, with or without a message', async () => {
@@ -153,13 +131,12 @@ describe('MemberMap', () => {
 
   test('a load that fails after the map is up keeps the map', async () => {
     let calls = 0;
-    vi.stubGlobal('fetch', vi.fn((url, opts = {}) => {
-      if (opts.method === 'PUT') return respond({ success: true });
+    vi.stubGlobal('fetch', vi.fn(() => {
       calls++;
-      return calls === 1 ? respond(data({ mine: { personId: 7, hidden: false } })) : Promise.reject(new Error('offline'));
+      // Still finding addresses, so the tab asks again, and that one fails.
+      return calls === 1 ? respond(data({ pending: 2 })) : Promise.reject(new Error('offline'));
     }));
     render(<MemberMap />);
-    fireEvent.click(await screen.findByRole('checkbox'));
     expect(await screen.findByText('offline')).toBeInTheDocument();
     expect(screen.getByTitle('Member Map')).toBeInTheDocument();
   });

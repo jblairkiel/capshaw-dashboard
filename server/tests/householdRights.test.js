@@ -128,9 +128,9 @@ describe('both parents', () => {
     expect(res.status).toBe(200);
   });
 
-  test('either parent may leave the household off the Member Map', async () => {
+  test('neither parent may leave the household off the Member Map', async () => {
     const res = await request(buildApp(MUM_USER)).put(`/api/member-map/household/${DAD.id}`).send({ hidden: true });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
   });
 });
 
@@ -160,13 +160,11 @@ describe('a child', () => {
     expect(res.body.person.can_edit).toBe(false);
   });
 
-  test('may not change the family photo or the Member Map choice', async () => {
+  test('may not change the family photo or leave the household off the Member Map', async () => {
     const photo = await request(buildApp(TEEN_USER)).delete(`/api/profile/person/${TEEN.id}/family-photo`);
     expect(photo.status).toBe(403);
     const map = await request(buildApp(TEEN_USER)).put(`/api/member-map/household/${TEEN.id}`).send({ hidden: true });
     expect(map.status).toBe(403);
-    const mine = await request(buildApp(TEEN_USER)).get('/api/member-map');
-    expect(mine.body.mine.canChange).toBe(false);
   });
 
   test('a grown son at home keeps a parent\'s rights', async () => {

@@ -273,15 +273,24 @@ on a Google map, one pin per address, for any `approved` member, the same
 people who already read those addresses on the family cards. Tapping a pin
 shows the family, who lives there, the address and a **Directions** link.
 
-**Leaving a household off.** Above the map, a member whose entry has an
-address sees **Show our home on the Member Map**; a parent there may change it (a child sees it greyed out). Unticking it sets
-`directory.map_hidden` on everybody at that address, and a household with it
-set on anybody is left off. Whoever holds `directory` can do the same for any
-household through `PUT /api/member-map/household/:personId`, and sees how many
-households have opted out (never which). The flag is kept on the person, so
-moving house does not quietly put a family back on, and it marks the entry
-edited so the website sync never deletes it. Every change is in the action
-history.
+**Leaving a household off.** Members cannot take their own home off the map
+or remove their address from the directory (Blair, Dec 19, 2026). Only whoever
+holds `directory` can leave a household off, for a safety case, say, through
+`PUT /api/member-map/household/:personId` (there is no button for it yet);
+anybody else gets a 403. It sets `directory.map_hidden` on everybody at that
+address, and a household with it set on anybody is left off. The keeper sees
+how many households are left off (never which on the map; the data
+validation grid's **Left off the map** column shows who). The flag is kept on
+the person, so moving house does not quietly put a family back on, and it
+marks the entry edited so the website sync never deletes it. Every change is
+in the action history. Households that had left themselves off before this
+were put back on when the server started (`server/schema.js`, Member Map),
+going by the action history: one whose latest Member Map change was a
+member's own came back, one the church office left off stayed off.
+
+**Addresses stay in.** `PATCH /api/profile/person/:id` refuses to blank any
+part of a home address (street, city, state, zip) that is on file unless the
+caller holds `directory`. Members can still correct it, or use Move household.
 
 **Turning addresses into pins.** `server/lib/memberMap.js` asks Google's
 Geocoding API where each address is, 25 per request, and the tab asks again

@@ -5,8 +5,9 @@
 //   GET /frame                 the map itself, a page of its own shown in a
 //                              frame on the tab
 //   PUT /household/:personId   { hidden } — leave a household off the map, or
-//                              put it back. The household's own members, and
-//                              whoever looks after the directory.
+//                              put it back. Whoever looks after the directory
+//                              only (a safety case, say): members cannot take
+//                              their own home off (Blair, Dec 19, 2026).
 //
 // Approved members only, the same as the directory whose addresses it shows.
 // See lib/memberMap.js.
@@ -23,7 +24,6 @@ const { requireApproved, holdsArea } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
 const memberMap = require('../lib/memberMap');
 const { sameHousehold } = require('../lib/people');
-const householdRights = require('../lib/householdRights');
 
 const getPerson = id => db.prepare('SELECT * FROM directory WHERE id = ?').get(id);
 
@@ -31,23 +31,9 @@ function householdOf(person) {
   return db.prepare('SELECT * FROM directory ORDER BY name ASC').all().filter(other => sameHousehold(person, other));
 }
 
-// The viewer's own household on the map: whether it is shown, and whether they
-// can change that (only with a street address to put on it, and only a parent
-// at that address: lib/householdRights.js).
-function mine(user) {
-  const self = user.directory_id ? getPerson(user.directory_id) : null;
-  if (!self || !(self.address || '').trim()) return null;
-  const household = householdOf(self);
-  return {
-    personId:  self.id,
-    hidden:    household.some(p => p.map_hidden),
-    canChange: householdRights.canEditHousehold(user, self),
-  };
-}
-
 router.get('/', requireApproved, async (req, res) => {
   const data = await memberMap.mapData({ locate: req.query.locate !== '0' });
-  res.json({ success: true, ...data, mine: mine(req.user), canKeep: holdsArea(req.user, 'directory') });
+  res.json({ success: true, ...data, canKeep: holdsArea(req.user, 'directory') });
 });
 
 // ─── The map page ─────────────────────────────────────────────────────────────
@@ -255,26 +241,21 @@ router.get('/frame', requireApproved, async (req, res) => {
 </html>`);
 });
 
-// ─── Leaving a household off ──────────────────────────────────────────────────
+// ─── Leaving a household off (the church office only) ─────────────────────────
 
 router.put('/household/:personId', requireApproved, (req, res) => {
+  if (!holdsArea(req.user, 'directory')) {
+    return res.status(403).json({ success: false, error: 'Only the church office can leave a household off the map' });
+  }
   const person = getPerson(req.params.personId);
   if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
-  const keeper = holdsArea(req.user, 'directory');
-  const self = req.user.directory_id ? getPerson(req.user.directory_id) : null;
-  if (!keeper && !sameHousehold(self, person)) {
-    return res.status(403).json({ success: false, error: 'You can only change this for your own household' });
-  }
-  if (!householdRights.canEditHousehold(req.user, person)) {
-    return res.status(403).json({ success: false, error: 'Only a parent in the household can change this' });
-  }
   if (typeof req.body?.hidden !== 'boolean') {
     return res.status(400).json({ success: false, error: 'Say whether to hide the household (true or false)' });
   }
   const household = householdOf(person);
   memberMap.setHidden(household, req.body.hidden);
   actionLog.record(req.user, {
-    area:     keeper ? 'directory' : 'my-household',
+    area:     'directory',
     action:   'update',
     entity:   'member map',
     entityId: person.id,

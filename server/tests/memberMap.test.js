@@ -1,7 +1,8 @@
-// The directory's Member Map: grouping households, leaving off those that ask,
-// looking addresses up with Google (stubbed here) and keeping what it found
-// for no longer than Google allows, the frame page and its policy, and who may
-// hide a household.
+// The directory's Member Map: grouping households, leaving off those the church
+// office has left off, looking addresses up with Google (stubbed here) and
+// keeping what it found for no longer than Google allows, the frame page and
+// its policy, that only the church office may hide a household, and that
+// households which hid themselves are put back.
 jest.mock('../db', () => require('./helpers/memoryDb').createMemoryDb());
 
 const request = require('supertest');
@@ -9,6 +10,7 @@ const express = require('express');
 const db      = require('../db');
 const memberMap = require('../lib/memberMap');
 const router  = require('../routes/memberMap');
+const { initSchema } = require('../schema');
 
 const ENV = { GOOGLE_MAPS_API_KEY: 'browser-key', GOOGLE_MAPS_GEOCODING_KEY: 'server-key' };
 const ok = (lat, lng) => ({ status: 'OK', results: [{ geometry: { location: { lat, lng } } }] });
@@ -215,10 +217,11 @@ describe('setHidden', () => {
 });
 
 describe('GET /api/member-map', () => {
-  test('approved members get the map and their own household', async () => {
+  test('approved members get the map, with no switch for their own household', async () => {
     const res = await request(buildApp(MEMBER)).get('/api/member-map');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ success: true, configured: false, canKeep: false, mine: { personId: RAY.id, hidden: false } });
+    expect(res.body).toMatchObject({ success: true, configured: false, canKeep: false });
+    expect(res.body).not.toHaveProperty('mine');
   });
 
   test('looks up with ?locate, and not with locate=0', async () => {
@@ -229,14 +232,9 @@ describe('GET /api/member-map', () => {
     const res = await request(buildApp(KEEPER)).get('/api/member-map');
     // The two church buildings, then the two households.
     expect(spy).toHaveBeenCalledTimes(4);
-    expect(res.body).toMatchObject({ configured: true, canKeep: true, mine: null });
+    expect(res.body).toMatchObject({ configured: true, canKeep: true });
     expect(res.body.pins).toHaveLength(2);
     expect(res.body.places.map(p => p.key)).toEqual(['church:harvest', 'church:sanderson']);
-  });
-
-  test('somebody with no address has no household to show or hide', async () => {
-    const res = await request(buildApp(HOMELESS)).get('/api/member-map');
-    expect(res.body.mine).toBeNull();
   });
 
   test('pending accounts are turned away', async () => {
@@ -280,15 +278,15 @@ describe('GET /api/member-map/frame', () => {
 describe('PUT /api/member-map/household/:personId', () => {
   const put = (user, id, body) => request(buildApp(user)).put(`/api/member-map/household/${id}`).send(body);
 
-  test('a member hides their own household, and puts it back', async () => {
-    const res = await put(MEMBER, JO.id, { hidden: true });
-    expect(res.body).toEqual({ success: true, hidden: true });
-    expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(2);
-    expect(db.prepare('SELECT summary, area FROM action_log').get())
-      .toEqual({ summary: 'Left Jo Harris, Ray Harris off the Member Map', area: 'my-household' });
-
-    await put(MEMBER, RAY.id, { hidden: false });
+  test('a member cannot hide their own household, or put it back', async () => {
+    for (const hidden of [true, false]) {
+      const res = await put(MEMBER, JO.id, { hidden });
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('Only the church office can leave a household off the map');
+    }
+    expect((await put(HOMELESS, NOBODY.id, { hidden: true })).status).toBe(403);
     expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM action_log').get().n).toBe(0);
   });
 
   test('the directory keeper may change any household', async () => {
@@ -300,13 +298,62 @@ describe('PUT /api/member-map/household/:personId', () => {
     expect(db.prepare("SELECT summary FROM action_log ORDER BY id DESC").get().summary).toBe('Put Ann Lee back on the Member Map');
   });
 
-  test('another household, nobody, a bad body, or no linked person are refused', async () => {
+  test('anybody else, a missing person, or a bad body are refused', async () => {
     expect((await put(OTHER, RAY.id, { hidden: true })).status).toBe(403);
-    expect((await put({ ...MEMBER, directory_id: null }, RAY.id, { hidden: true })).status).toBe(403);
-    expect((await put(MEMBER, 99999, { hidden: true })).status).toBe(404);
-    expect((await put(MEMBER, RAY.id, { hidden: 'yes' })).status).toBe(400);
-    expect((await put(MEMBER, RAY.id)).status).toBe(400);
+    expect((await put(KEEPER, 99999, { hidden: true })).status).toBe(404);
+    expect((await put(KEEPER, RAY.id, { hidden: 'yes' })).status).toBe(400);
+    expect((await put(KEEPER, RAY.id)).status).toBe(400);
     expect(db.prepare('SELECT COUNT(*) AS n FROM directory WHERE map_hidden = 1').get().n).toBe(0);
+  });
+});
+
+describe('households that hid themselves before members no longer could', () => {
+  const log = db2 => db2.prepare("SELECT user_name, area, summary, details FROM action_log ORDER BY id").all();
+  const hiddenIds = () => db.prepare('SELECT id FROM directory WHERE map_hidden = 1 ORDER BY id').all().map(r => r.id);
+  function change(area, ids, hidden) {
+    db.prepare("INSERT INTO action_log (user_name, area, action, entity, entity_id, summary, details) VALUES ('x', ?, 'update', 'member map', ?, '', ?)")
+      .run(area, String(ids[0]), JSON.stringify({ household: ids, hidden }));
+    db.prepare(`UPDATE directory SET map_hidden = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(hidden ? 1 : 0, ...ids);
+  }
+
+  test('a member\'s own "leave us off" is put back; the church office\'s stays', () => {
+    change('my-household', [RAY.id, JO.id], true);
+    change('directory', [ANN.id], true);
+    initSchema(db);
+    expect(hiddenIds()).toEqual([ANN.id]);
+    const last = log(db).pop();
+    expect(last).toMatchObject({ user_name: 'the site', area: 'directory' });
+    expect(last.summary).toBe('Put Ray Harris, Jo Harris back on the Member Map: members can no longer leave their own home off');
+    expect(JSON.parse(last.details)).toEqual({ household: [RAY.id, JO.id], hidden: false });
+  });
+
+  test('goes by the latest change: one the office made after the member\'s stands', () => {
+    change('my-household', [RAY.id, JO.id], true);
+    change('directory', [RAY.id, JO.id], true);
+    change('my-household', [ANN.id], true);
+    change('my-household', [ANN.id], false);
+    initSchema(db);
+    expect(hiddenIds()).toEqual([RAY.id, JO.id]);
+    expect(log(db).filter(e => e.user_name === 'the site')).toHaveLength(0);
+  });
+
+  test('runs once: the next start finds nothing to do', () => {
+    change('my-household', [ANN.id], true);
+    initSchema(db);
+    initSchema(db);
+    expect(hiddenIds()).toEqual([]);
+    expect(log(db).filter(e => e.user_name === 'the site')).toHaveLength(1);
+    // The office can still leave the household off afterwards, and it stays off.
+    change('directory', [ANN.id], true);
+    initSchema(db);
+    expect(hiddenIds()).toEqual([ANN.id]);
+  });
+
+  test('a hidden household with no history, or unreadable history, is left alone', () => {
+    db.prepare('UPDATE directory SET map_hidden = 1 WHERE id = ?').run(ANN.id);
+    db.prepare("INSERT INTO action_log (area, entity, details) VALUES ('my-household', 'member map', 'not json')").run();
+    initSchema(db);
+    expect(hiddenIds()).toEqual([ANN.id]);
   });
 });
 

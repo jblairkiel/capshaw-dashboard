@@ -1818,11 +1818,51 @@ function initSchema(db) {
 
   // ── Member Map ──────────────────────────────────────────────────────────────
   // The Member Map tab on the directory (lib/memberMap.js) puts each household
-  // on a Google map. `map_hidden` is a household's own "leave us off the map":
-  // set on everybody at the address, and a household with it on anybody is
-  // left off. Kept on the person, not the address, so moving house does not
-  // quietly put a family back on.
+  // on a Google map. `map_hidden` leaves a household off: set on everybody at
+  // the address, and a household with it on anybody is left off. Kept on the
+  // person, not the address, so moving house does not quietly put a family
+  // back on. Only whoever looks after the directory can set it (a safety case,
+  // say); members cannot take their own home off (Blair, Dec 19, 2026).
   addColumn('directory', 'map_hidden', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Households that left themselves off while members still could go back on.
+  // Who did it is in the action history: a member's own change was written
+  // under `my-household`, the church office's under `directory`. Only a
+  // household whose latest Member Map change was its own "leave us off" is put
+  // back, so a household the church office left off stays off. Each one put
+  // back gets a `directory` entry of its own, which is newer, so this finds
+  // nothing to do the next time the server starts.
+  {
+    const mapChanges = db.prepare(
+      "SELECT id, area, details FROM action_log WHERE entity = 'member map' ORDER BY id DESC"
+    ).all();
+    const latest = new Map();  // directory id -> the newest change that named it
+    for (const change of mapChanges) {
+      let details = {};
+      try { details = JSON.parse(change.details || '{}'); } catch { /* skip it */ }
+      for (const id of Array.isArray(details.household) ? details.household : []) {
+        if (!latest.has(id)) latest.set(id, { area: change.area, hidden: details.hidden === true });
+      }
+    }
+    const selfHidden = [...latest].filter(([, c]) => c.area === 'my-household' && c.hidden).map(([id]) => id);
+    const person = db.prepare('SELECT id, name, map_hidden FROM directory WHERE id = ?');
+    const unhide = db.prepare('UPDATE directory SET map_hidden = 0 WHERE id = ?');
+    const note   = db.prepare(`
+      INSERT INTO action_log (user_id, user_name, area, action, entity, entity_id, summary, details)
+      VALUES (NULL, 'the site', 'directory', 'update', 'member map', ?, ?, ?)
+    `);
+    const back = selfHidden.map(id => person.get(id)).filter(p => p && p.map_hidden);
+    if (back.length) {
+      db.transaction(() => {
+        for (const p of back) unhide.run(p.id);
+        note.run(
+          String(back[0].id),
+          `Put ${back.map(p => p.name).join(', ')} back on the Member Map: members can no longer leave their own home off`,
+          JSON.stringify({ household: back.map(p => p.id), hidden: false }),
+        );
+      })();
+    }
+  }
 
   // Where Google found each address, so the map is not looked up afresh on
   // every visit. Google's terms allow keeping a found position for 30 days,

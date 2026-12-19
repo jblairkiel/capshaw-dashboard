@@ -95,6 +95,9 @@ function canView(user, person) {
 const canEdit = householdRights.canEditPerson;
 const canEditHousehold = householdRights.canEditHousehold;
 
+// The parts of a home address, which only the church office may clear.
+const ADDRESS_FIELDS = ['address', 'city', 'state', 'zip'];
+
 // A household member as the profile screens show them, with whether this
 // account may change them, so the page shows read-only cards where it may not.
 function editablePayload(user, person) {
@@ -398,6 +401,20 @@ router.patch('/person/:id', requireApproved, (req, res) => {
   const values = fields.map(f => String(req.body[f] ?? '').trim());
   if (fields.includes('name') && !values[fields.indexOf('name')]) {
     return res.status(400).json({ success: false, error: 'Name cannot be empty' });
+  }
+  // A member cannot take their home address out of the directory (Blair,
+  // Dec 19, 2026): blanking it would hide the household from the directory
+  // and the Member Map. They can still correct it, or use Move household.
+  // Whoever looks after the directory may still clear one.
+  if (!holdsArea(req.user, 'directory')) {
+    const cleared = ADDRESS_FIELDS.filter(f =>
+      fields.includes(f) && !values[fields.indexOf(f)] && String(person[f] ?? '').trim());
+    if (cleared.length) {
+      return res.status(400).json({
+        success: false,
+        error: 'A home address cannot be removed. Change it here, or use Move household if you have moved.',
+      });
+    }
   }
   if (fields.includes('gender')) {
     const index = fields.indexOf('gender');

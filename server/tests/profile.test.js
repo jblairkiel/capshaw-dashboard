@@ -148,6 +148,34 @@ describe('PATCH /api/profile/person/:id', () => {
     expect(db.prepare('SELECT name FROM directory WHERE id=?').get(DAD.id).name).toBe('Ray Harris');
   });
 
+  test('a member cannot remove a home address, but can correct it', async () => {
+    for (const body of [{ address: '' }, { address: '   ' }, { zip: '' }, { city: '' }]) {
+      const res = await request(buildApp(MEMBER)).patch(`/api/profile/person/${DAD.id}`).send(body);
+      // City is blank already, so clearing it again removes nothing.
+      if (body.city !== undefined) { expect(res.status).toBe(200); continue; }
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('A home address cannot be removed. Change it here, or use Move household if you have moved.');
+    }
+    expect(db.prepare('SELECT address, zip FROM directory WHERE id=?').get(DAD.id)).toEqual({ address: '12 Oak St', zip: '35749' });
+
+    const fixed = await request(buildApp(MEMBER)).patch(`/api/profile/person/${DAD.id}`).send({ address: '12 Oak Street' });
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.person.address).toBe('12 Oak Street');
+  });
+
+  test('a member with no address on file may leave it blank', async () => {
+    const loner = addPerson({ name: 'Chris Bell' });
+    const res = await request(buildApp({ id: 9, role: 'approved', directory_id: loner.id }))
+      .patch(`/api/profile/person/${loner.id}`).send({ address: '', cell: '(256) 555-0100' });
+    expect(res.status).toBe(200);
+  });
+
+  test('the church office may still clear an address', async () => {
+    const res = await request(buildApp(ADMIN)).patch(`/api/profile/person/${STRANGER.id}`).send({ address: '', zip: '' });
+    expect(res.status).toBe(200);
+    expect(db.prepare('SELECT address, zip FROM directory WHERE id=?').get(STRANGER.id)).toEqual({ address: '', zip: '' });
+  });
+
   test('404 for an unknown person', async () => {
     const res = await request(buildApp(ADMIN)).patch('/api/profile/person/9999').send({ phone: '1' });
     expect(res.status).toBe(404);
