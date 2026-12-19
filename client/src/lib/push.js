@@ -38,7 +38,7 @@ const isAppleMobile = (nav = navigator) =>
   // iPadOS asks for the desktop site and reports itself as a Mac with touch.
   (/Macintosh/.test(nav.userAgent || '') && (nav.maxTouchPoints || 0) > 1);
 
-const isStandalone = (win = window) =>
+export const isStandalone = (win = window) =>
   !!(win.matchMedia?.('(display-mode: standalone)').matches || win.navigator?.standalone);
 
 /**
