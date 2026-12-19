@@ -51,7 +51,7 @@ vi.mock('../components/ImpersonationBanner',      () => stubbed('ImpersonationBa
 vi.mock('../components/GroupsView',               () => stubbed('GroupsView'));
 vi.mock('../components/BugReportDialog',          () => stubbed('BugReportDialog'));
 vi.mock('../components/BugReportsView',           () => stubbed('BugReportsView'));
-vi.mock('../components/HowItWorksView',           () => stubbed('HowItWorksView'));
+vi.mock('../components/HelpView',                 () => stubbed('HelpView'));
 vi.mock('../components/MemberMatchView',          () => stubbed('MemberMatchView'));
 vi.mock('../components/ContributionsView',        () => stubbed('ContributionsView'));
 vi.mock('../components/MemberAttendanceView',     () => stubbed('MemberAttendanceView'));
@@ -283,7 +283,7 @@ describe('App — landing and moving around', () => {
     ['Grow', 'Contributions', 'ContributionsView'],
     ['My Church', 'Settings', 'MyProfileView'],
     ['My Church', 'My Inbox', 'InboxView'],
-    ['My Church', 'How It Works', 'HowItWorksView'],
+    ['My Church', "FAQ's/How it works", 'HelpView'],
   ])('%s → %s opens its page for any member', async (group, page, view) => {
     mockApi();
     render(<App />);
@@ -768,13 +768,39 @@ describe('App — the header, tour, footer and display board', () => {
     expect(screen.getByTestId('CalendarView')).toBeInTheDocument();
   });
 
-  test('How It Works can start the tour too', async () => {
+  test('FAQ\'s/How it works can start the tour too', async () => {
     mockApi();
     render(<App />);
     await screen.findByTestId('MyWeekView');
-    goToPage('My Church', 'How It Works');
-    press('HowItWorksView', 'onTakeTour');
+    goToPage('My Church', "FAQ's/How it works");
+    press('HelpView', 'onTakeTour');
     expect(propsOf('WelcomeTour').request).toMatchObject({ source: 'how-it-works' });
+  });
+
+  test('FAQ\'s/How it works opens on the FAQ\'s unless a link names the other tab', async () => {
+    mockApi();
+    render(<App />);
+    await screen.findByTestId('MyWeekView');
+    goToPage('My Church', "FAQ's/How it works");
+    expect(propsOf('HelpView').initialTab).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe('/how-it-works'));
+  });
+
+  test('an email link to the How it works tab opens the page on it', async () => {
+    at('/?page=how-it-works&tab=how-it-works');
+    mockApi();
+    render(<App />);
+    expect(await screen.findByTestId('HelpView')).toBeInTheDocument();
+    expect(propsOf('HelpView').initialTab).toBe('how-it-works');
+    await waitFor(() => expect(window.location.pathname).toBe('/how-it-works'));
+  });
+
+  test('/faq is another address for FAQ\'s/How it works', async () => {
+    at('/faq');
+    mockApi();
+    render(<App />);
+    expect(await screen.findByTestId('HelpView')).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe('/how-it-works'));
   });
 
   test('Report a problem says which page it was filed from', async () => {

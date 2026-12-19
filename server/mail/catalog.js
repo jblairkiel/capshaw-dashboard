@@ -340,8 +340,8 @@ const EMAILS = [
     preview: () => notices.compose.notice({
       name: SAMPLE.user.name, subject: 'You now look after Rotations on the member portal',
       lines: ['Ada Admin has asked you to look after:', '', '  • Rotations (Rotations) — Start a rotation for anything the church takes in turns, appoint who coordinates each one, and retire or delete them.', '',
-        'You will see the buttons for it on those pages (and under Church Office, where it has a page there). How It Works explains each one.'],
-      page: 'how-it-works', params: {}, why: 'an admin changed what you look after on the member portal',
+        'You will see the buttons for it on those pages (and under Church Office, where it has a page there). How it works, under My Church → FAQ\'s/How it works, explains each one.'],
+      page: 'how-it-works', params: { tab: 'how-it-works' }, why: 'an admin changed what you look after on the member portal',
     }),
   },
 

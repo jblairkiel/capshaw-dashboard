@@ -2,17 +2,24 @@ const express = require('express');
 const router  = express.Router();
 
 const docs = require('../lib/howItWorks');
+const faq  = require('../lib/faq');
 const { renderHowItWorks } = require('../lib/howItWorksPdf');
 
 // ─── How It Works ─────────────────────────────────────────────────────────────
 //
 // The portal's documentation (server/lib/howItWorks.js), for the page and as
-// a PDF. Everybody signed in reads the sections for everyone; the admin
+// a PDF, and the FAQ's beside it. Everybody signed in reads the sections for everyone; the admin
 // sections are only ever sent to an admin.
 
 router.get('/', (req, res) => {
   const sections = docs.sectionsFor(req.user);
   res.json({ success: true, admin: docs.isAdmin(req.user), menus: docs.menusFor(sections), sections });
+});
+
+// The FAQ's tab (server/lib/faq.js): the questions for admins go to admins only.
+router.get('/faq', (req, res) => {
+  const faqs = faq.faqsFor(req.user);
+  res.json({ success: true, admin: faq.isAdmin(req.user), topics: faq.topicsFor(faqs), faqs });
 });
 
 router.get('/pdf', async (req, res) => {

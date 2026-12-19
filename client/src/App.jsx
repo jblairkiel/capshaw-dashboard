@@ -39,7 +39,7 @@ const ActionHistoryView    = lazyPage(() => import('./components/ActionHistoryVi
 const WeeklyBulletinView   = lazyPage(() => import('./components/WeeklyBulletinView'));
 const GroupsView           = lazyPage(() => import('./components/GroupsView'));
 const BugReportsView       = lazyPage(() => import('./components/BugReportsView'));
-const HowItWorksView       = lazyPage(() => import('./components/HowItWorksView'));
+const HelpView             = lazyPage(() => import('./components/HelpView'));
 const MemberMatchView      = lazyPage(() => import('./components/MemberMatchView'));
 const ContributionsView    = lazyPage(() => import('./components/ContributionsView'));
 const MemberAttendanceView = lazyPage(() => import('./components/MemberAttendanceView'));
@@ -106,7 +106,7 @@ const PROFILE_GROUP = {
     { id: 'my-week',       label: 'My Week' },
     { id: 'profile',       label: 'Settings' },
     { id: 'inbox',         label: 'My Inbox' },
-    { id: 'how-it-works',  label: 'How It Works' },
+    { id: 'how-it-works',  label: "FAQ's/How it works" },
   ],
 };
 
@@ -164,6 +164,9 @@ const PAGE_ALIASES = {
   // Settings (your details, household, notifications, display) lives at
   // /profile, which older links and the welcome tour still use.
   settings:      { page: 'profile', tab: null },
+  // FAQ's/How it works keeps the address /how-it-works; /faq opens it too, on
+  // its FAQ's tab (the one it opens on anyway).
+  faq:           { page: 'how-it-works', tab: 'faq' },
 };
 
 const ALL_TAB_IDS = new Set([
@@ -392,7 +395,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
     if (fromLink || location.pathname !== want) navigate(want, { replace: true });
   }, [fromLink, route?.tab, route?.page, activeTab, focusId, location.pathname, navigate]);
   const [siteData,    setSiteData]    = useState(null);
-  // The welcome tour, when somebody asks to take it from the menu or How It Works.
+  // The welcome tour, when somebody asks to take it from the menu or FAQ's/How it works.
   const [tourRequest, setTourRequest] = useState(null);
   const takeTour = useCallback(source => setTourRequest({ source, at: Date.now() }), []);
 
@@ -670,7 +673,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {!updating && activeTab === 'how-it-works' && user && (
         <main className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
-          <HowItWorksView onTakeTour={() => takeTour('how-it-works')} />
+          <HelpView onTakeTour={() => takeTour('how-it-works')} initialTab={firstTab('how-it-works')} />
         </main>
       )}
       {!updating && activeTab === 'tour-report' && admin && (

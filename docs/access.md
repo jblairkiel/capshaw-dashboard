@@ -41,7 +41,8 @@ implicitly, and nobody else holds one until an admin grants it.
 Everything else stays read-only for everyone signed in: the pages are all
 visible to the whole church family, and only the area holder sees the buttons.
 
-This table is the developer's version. **My Church → How It Works**, inside
+This table is the developer's version. The How it works tab of
+**My Church → FAQ's/How it works**, inside
 the app itself, is the same information written for everyone else — areas,
 and the flows that actually drive data (the Monthly Worship Schedule,
 Guest Follow-Up, bug reports) as flowcharts anyone signed in can open. See

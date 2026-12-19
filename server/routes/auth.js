@@ -1267,13 +1267,13 @@ router.patch('/users/:id/areas', requireAuth, requireAdmin, (req, res) => {
       return area ? `${area.label} (${area.page}) — ${area.description}` : areaLabel(id);
     };
     notices.areas([{ userId: target.id }], {
-      kind: 'areas-changed', page: 'how-it-works', params: {}, actor: req.user,
+      kind: 'areas-changed', page: 'how-it-works', params: { tab: 'how-it-works' }, actor: req.user,
       subject: added.length
         ? `You now look after ${added.map(areaLabel).join(', ')} on the member portal`
         : `You no longer look after ${removed.map(areaLabel).join(', ')} on the member portal`,
       lines: [
         ...(added.length ? [`${req.user.name} has asked you to look after:`, '', ...added.map(a => `  • ${describe(a)}`), '',
-          'You will see the buttons for it on those pages (and under Church Office, where it has a page there). How It Works explains each one.'] : []),
+          'You will see the buttons for it on those pages (and under Church Office, where it has a page there). How it works, under My Church → FAQ\'s/How it works, explains each one.'] : []),
         ...(removed.length ? [`${added.length ? '\n' : ''}${req.user.name} has taken ${removed.map(areaLabel).join(', ')} off your account, so you no longer need to look after ${removed.length === 1 ? 'it' : 'them'}.`] : []),
       ],
       why: 'an admin changed what you look after on the member portal',

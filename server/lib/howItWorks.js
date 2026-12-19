@@ -1,7 +1,8 @@
 // ─── How It Works ─────────────────────────────────────────────────────────────
 //
 // The portal's own documentation, written for the people using it rather than
-// the people building it. My Church → How It Works renders it, and the same
+// the people building it. The How it works tab of My Church → FAQ's/How it
+// works renders it (the FAQ's beside it are server/lib/faq.js), and the same
 // sections make the PDF (server/lib/howItWorksPdf.js), so the two can never
 // say different things.
 //

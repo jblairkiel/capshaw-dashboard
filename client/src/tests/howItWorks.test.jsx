@@ -49,7 +49,7 @@ function mockDocs({ admin = false, menus = true } = {}) {
   })));
 }
 
-const search = () => screen.getByRole('searchbox', { name: 'Search How It Works' });
+const search = () => screen.getByRole('searchbox', { name: 'Search How it works' });
 const sectionTitles = () => screen.queryAllByRole('region').map(r => r.getAttribute('aria-labelledby'));
 
 afterEach(() => { vi.unstubAllGlobals(); });

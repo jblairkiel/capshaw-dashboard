@@ -148,7 +148,9 @@ logs any action pointing at a step or outcome that does not exist.
 
 ### Keeping "How It Works" current
 
-**My Church → How It Works** is the plain-language version of this document —
+**My Church → FAQ's/How it works** is one page with two tabs: **FAQ's**
+(the default) and **How it works**. The How it works tab is the
+plain-language version of this document —
 what each part of the site does, where to find it, what drives data around it,
 and who is allowed to drive it. Its words live in `server/lib/howItWorks.js`
 as a list of sections, each for `everyone` or for `admins`:
@@ -163,6 +165,21 @@ as a list of sections, each for `everyone` or for `admins`:
   includes the admin part and is named `capshaw-how-it-works-admin.pdf`.
 - `client/src/components/HowItWorksView.jsx` lays out whatever it is sent, with
   contents that jump to each section and a **Download PDF** button.
+- `client/src/components/HelpView.jsx` is the page around it: the title, Take
+  the tour, and the two tabs. The tab is in the address:
+  `/how-it-works` opens the FAQ's, `/how-it-works?tab=how-it-works` opens How
+  it works, `/faq` is another name for the page, and an email can link to a
+  tab with `?page=how-it-works&tab=how-it-works`.
+
+The **FAQ's** tab's questions live in `server/lib/faq.js`, each under a topic
+and each for `everyone` or for `admins`, built from the same plain blocks
+(paragraph, list, steps, note). `GET /api/how-it-works/faq` sends a reader the
+questions they may read, and `client/src/components/FaqView.jsx` shows them
+grouped by topic, each opening to its answer, with a search of its own. Keep
+the answers true to the code the same way: a PR that changes how signing in,
+households, notifications or who-sees-what works changes the answer in the
+same PR, and keeps it in step with the privacy policy
+(`client/public/privacy.html`).
 
 A section is a list of blocks: a paragraph (`**bold**` works), a list,
 numbered steps, a note, a table, or a flowchart. Three things fill themselves

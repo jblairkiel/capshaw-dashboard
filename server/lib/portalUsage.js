@@ -19,7 +19,7 @@ const PAGE_LABELS = {
   attendance: 'Attendance', 'bible-class': 'Bible Class', 'bug-reports': 'Bug Reports', bulletin: 'Weekly Newsletter',
   calendar: 'Church Calendar', 'communion-prep': 'Communion Preparation', contributions: 'Contributions',
   database: 'Church Records', directory: 'Member Directory', emails: 'Emails', groups: 'Church Groups',
-  'how-it-works': 'How It Works', inbox: 'My Inbox', leadership: 'Elders & Deacons', livestreams: 'Livestreams',
+  'how-it-works': "FAQ's/How it works", inbox: 'My Inbox', leadership: 'Elders & Deacons', livestreams: 'Livestreams',
   'mail-delivery': 'Email Delivery', 'mail-groups': 'Email Groups', 'member-attendance': 'Member Attendance',
   'member-match': 'Member Match', profile: 'Settings', 'record-keeping': 'Record Keeping',
   rotations: 'Rotations', 'service-roster': 'Service Roster', signups: 'Sign-Ups', 'tour-report': 'Welcome Tour',
