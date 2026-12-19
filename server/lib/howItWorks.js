@@ -340,7 +340,7 @@ const SECTIONS = [
     id: 'birthdays-anniversaries', title: 'Birthdays & Anniversaries', audience: 'everyone',
     menu: 'congregation', page: 'anniversaries',
     blocks: [
-      { p: '**Our Church Family → Birthdays & Anniversaries** shows whose are coming up, from the church website and from what members give on My Household & Preferences, with the year and the age or years married where the year is known and you may see it. A birthday or anniversary given on a profile shows its month and day to everybody; its year is kept to the church office (admins and directory keepers), who use it to help organize classes and groups. Whoever looks after the directory can add a year to one from the church website, and tick Hide from members to keep it to admins and directory keepers.' },
+      { p: '**Our Church Family → Birthdays & Anniversaries** shows whose are coming up, from the church website and from what members give on My Household & Preferences, with the year and the age or years married where the year is known and you may see it. A birthday or anniversary given on a profile shows its month and day to everybody; its year is kept to the church office (admins and directory keepers), who use it to help organize classes and groups. **Married to**, beside the anniversary on a profile, links a husband and wife in the same household so they keep one anniversary: a change on either profile shows on both, and they are listed here together. Whoever looks after the directory can add a year to one from the church website, and tick Hide from members to keep it to admins and directory keepers.' },
     ],
   },
   {

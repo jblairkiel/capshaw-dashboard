@@ -320,11 +320,13 @@ export default function MyProfileView({ user }) {
 
   useEffect(() => { load(); }, [load]);
 
-  function handleSaved(updated) {
+  // `related` is anybody else the save changed: a spouse's shared anniversary.
+  function handleSaved(updated, related = []) {
+    const byId = new Map([updated, ...related].map(p => [p.id, p]));
     setData(prev => prev && {
       ...prev,
-      person:    prev.person?.id === updated.id ? updated : prev.person,
-      household: prev.household.map(p => (p.id === updated.id ? updated : p)),
+      person:    byId.get(prev.person?.id) ?? prev.person,
+      household: prev.household.map(p => byId.get(p.id) ?? p),
     });
   }
 

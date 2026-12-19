@@ -26,7 +26,7 @@ module.exports = {
   page:  'Church Directory',
   order: 10,
   describe: 'Households with addresses, phone numbers and email, their anniversaries, and work and school for most of them.',
-  tables: ['directory', 'anniversaries', 'person_work', 'person_dates'],
+  tables: ['directory', 'anniversaries', 'person_work', 'person_dates', 'spouses'],
 
   generate({ insert, random, scale, helpers }) {
     const households = 4 * scale;
@@ -92,6 +92,11 @@ module.exports = {
               : {}),
           }, names[i]);
         });
+        // The couple is linked, so they keep the one anniversary (lib/spouses.js).
+        if (adults.length === 2) {
+          insert('spouses', { directory_id: adults[0], spouse_id: adults[1] }, names[0]);
+          insert('spouses', { directory_id: adults[1], spouse_id: adults[0] }, names[1]);
+        }
       }
 
       // A couple gets an anniversary; everybody gets a birthday.

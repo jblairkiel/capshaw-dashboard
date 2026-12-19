@@ -1880,6 +1880,28 @@ function initSchema(db) {
     );
   `);
 
+  // ── Married couples ─────────────────────────────────────────────────────────
+  // Who is married to whom, so what a couple shares (their wedding
+  // anniversary) is kept once for both of them instead of on two profiles
+  // that can disagree (lib/spouses.js). Two rows per couple, one from each
+  // side, so each person has at most one spouse and either one's row is a
+  // single lookup. Removing either person removes both rows.
+  //
+  // The first time this table appears, couples the portal already treated as
+  // one on Birthdays & Anniversaries are linked from what is on file
+  // (lib/spouseLinks.js).
+  const spousesExisted = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'spouses'").get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS spouses (
+      directory_id INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      spouse_id    INTEGER NOT NULL    REFERENCES directory(id) ON DELETE CASCADE,
+      linked_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+      linked_by    INTEGER  -- users.id; a plain number, NULL when linked from what was on file
+    );
+    CREATE INDEX IF NOT EXISTS idx_spouses_spouse ON spouses(spouse_id);
+  `);
+  if (!spousesExisted) require('./lib/spouseLinks').linkCouplesOnFile(db);
+
   // ── Welcome tour ────────────────────────────────────────────────────────────
   // The guided tour a member is offered the first time they open the portal
   // after an admin approves them (lib/memberTour.js), and how each run of it
