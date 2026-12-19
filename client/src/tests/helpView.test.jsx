@@ -158,13 +158,15 @@ describe('the FAQ\'s tab', () => {
     await screen.findByText('How long do I stay signed in?');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search the FAQ\'s' }), { target: { value: 'map address' } });
     expect(screen.queryByRole('button', { name: 'How long do I stay signed in?' })).toBeNull();
-    expect(question('Can we keep our home off the Member Map?')).toHaveAttribute('aria-expanded', 'true');
+    // The marked words split the question into pieces, so it is found by part.
+    const mapQuestion = () => question(/keep our home off the Member/);
+    expect(mapQuestion()).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Your address still shows on your family card.')).toBeInTheDocument();
     expect(document.querySelectorAll('mark').length).toBeGreaterThan(0);
     expect(screen.getByText(/1 of 3 questions mentions that/)).toBeInTheDocument();
     // A match can still be closed by hand.
-    fireEvent.click(question('Can we keep our home off the Member Map?'));
-    expect(question('Can we keep our home off the Member Map?')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(mapQuestion());
+    expect(mapQuestion()).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search the FAQ\'s' }), { target: { value: 'zebra' } });
     expect(screen.getByText(/No question mentions that/)).toBeInTheDocument();

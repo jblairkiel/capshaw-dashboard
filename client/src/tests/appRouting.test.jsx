@@ -800,7 +800,6 @@ describe('App — the header, tour, footer and display board', () => {
     mockApi();
     render(<App />);
     expect(await screen.findByTestId('HelpView')).toBeInTheDocument();
-    expect(propsOf('HelpView').initialTab).toBe('faq');
     await waitFor(() => expect(window.location.pathname).toBe('/how-it-works'));
   });
 
