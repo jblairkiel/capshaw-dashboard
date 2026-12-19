@@ -38,7 +38,7 @@ describe('MyProfileView', () => {
     render(<MyProfileView user={{ email: 'ray@example.com' }} />);
     expect(await screen.findByText('Ray Harris')).toBeInTheDocument();
     expect(screen.getByText('Sam Harris')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: /my household/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
   });
 
   test('marks which entry is you', async () => {

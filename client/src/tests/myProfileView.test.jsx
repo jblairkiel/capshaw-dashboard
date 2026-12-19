@@ -362,3 +362,54 @@ describe('MyProfileView — what a child may change', () => {
     expect(within(photo).getByRole('button', { name: 'Add a family photo' })).toBeInTheDocument();
   });
 });
+
+// One of the four parts of Settings, by its heading.
+const part = name => screen.getByRole('heading', { level: 2, name }).closest('section');
+
+describe('MyProfileView — Settings sections', () => {
+  test('the page is Settings, in four parts with a link to each', async () => {
+    mockApi();
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    await screen.findByText('Ray Harris');
+    expect(screen.getByRole('heading', { level: 2, name: 'Settings' })).toBeInTheDocument();
+    const links = within(screen.getByRole('navigation', { name: 'Settings sections' })).getAllByRole('link');
+    expect(links.map(a => a.textContent)).toEqual(['Your details', 'Household', 'Notifications', 'Display']);
+    for (const name of ['Your details', 'Household', 'Notifications', 'Display']) {
+      expect(part(name)).toBeInTheDocument();
+    }
+    // Each card sits in its own part.
+    expect(within(part('Your details')).getByText('Ray Harris')).toBeInTheDocument();
+    expect(within(part('Household')).getByText('Sam Harris')).toBeInTheDocument();
+    expect(within(part('Notifications')).getByText('Monthly schedule summary')).toBeInTheDocument();
+    expect(within(part('Display')).getByRole('region', { name: 'Display' })).toBeInTheDocument();
+  });
+
+  test('a link to a part scrolls to it', async () => {
+    mockApi();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<MyProfileView user={{ role: 'approved' }} />);
+    await screen.findByText('Ray Harris');
+    fireEvent.click(screen.getByRole('link', { name: 'Notifications' }));
+    expect(scroll).toHaveBeenCalled();
+    expect(scroll.mock.contexts.at(-1).id).toBe('settings-notifications');
+  });
+
+  test('opening on a named part scrolls there once the page has drawn', async () => {
+    mockApi();
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<MyProfileView user={{ role: 'approved' }} initialSection="notifications" />);
+    await screen.findByText('Ray Harris');
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(scroll.mock.contexts[0].id).toBe('settings-notifications');
+  });
+
+  test('a sign-in with no directory match still gets Notifications and Display', async () => {
+    mockApi({ me: { linked: false, person: null, household: [] } });
+    render(<MyProfileView user={{ role: 'approved', email: 'x@example.com' }} />);
+    expect(await screen.findByText(/isn.t matched to anyone/)).toBeInTheDocument();
+    expect(part('Notifications')).toBeInTheDocument();
+    expect(part('Display')).toBeInTheDocument();
+  });
+});

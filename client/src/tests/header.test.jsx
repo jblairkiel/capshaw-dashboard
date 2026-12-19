@@ -78,6 +78,15 @@ describe('Header', () => {
     expect(screen.queryByRole('button', { name: 'Take the tour' })).not.toBeInTheDocument();
   });
 
+  test('Settings opens the Settings page and closes the menu', () => {
+    const onGoToPage = vi.fn();
+    render(<Header user={RAY} onLogout={() => {}} onGoToPage={onGoToPage} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(onGoToPage).toHaveBeenCalledWith('profile');
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+  });
+
   test('Sign out tells the server, then the app', async () => {
     const onLogout = vi.fn();
     render(<Header user={RAY} onLogout={onLogout} />);

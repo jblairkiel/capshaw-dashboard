@@ -104,7 +104,7 @@ const PROFILE_GROUP = {
   label: 'My Church',
   items: [
     { id: 'my-week',       label: 'My Week' },
-    { id: 'profile',       label: 'My Household & Preferences' },
+    { id: 'profile',       label: 'Settings' },
     { id: 'inbox',         label: 'My Inbox' },
     { id: 'how-it-works',  label: 'How It Works' },
   ],
@@ -161,6 +161,9 @@ const PAGE_ALIASES = {
   // The Serving Schedule is the Service Roster's Scheduled tab; emails and
   // the inbox still link to it by its old name.
   assignments:   { page: 'service-roster', tab: 'scheduled' },
+  // Settings (your details, household, notifications, display) lives at
+  // /profile, which older links and the welcome tour still use.
+  settings:      { page: 'profile', tab: null },
 };
 
 const ALL_TAB_IDS = new Set([
@@ -662,7 +665,7 @@ function MainApp({ user, impersonatedBy, onStoppedImpersonating, onLogout }) {
       )}
       {!updating && activeTab === 'profile' && user && (
         <main className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 flex-1 w-full">
-          <MyProfileView user={user} />
+          <MyProfileView user={user} initialSection={firstTab('profile')} />
         </main>
       )}
       {!updating && activeTab === 'how-it-works' && user && (

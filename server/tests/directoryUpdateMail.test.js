@@ -87,7 +87,7 @@ describe('what it says', () => {
     expect(subject).toBe('Please check your details in the church directory');
     expect(body).toContain('  • your birthday, a photo and your work or school');
     expect(body).not.toContain('Sam Grant:');
-    expect(body).toMatch(/My Household & Preferences: http.*page=profile/);
+    expect(body).toMatch(/everything on Settings: http.*page=profile/);
   });
 
   test('a household names each person; a note and the sender are included', () => {

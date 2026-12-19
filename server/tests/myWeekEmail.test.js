@@ -149,7 +149,7 @@ describe('what it says', () => {
     expect(later.body).toContain('  • Tue Dec 1 · Singing night (waiting on your answer)');
     expect(body).toContain('You are next up for Baby shower hosts.');
     expect(body).toMatch(/My Week: http\S+\?page=my-week/);
-    expect(body).toMatch(/turn off "Your week, every Sunday" under My Household & Preferences: http\S+\?page=profile/);
+    expect(body).toMatch(/turn off "Your week, every Sunday" under Settings \(your name at the top right of the portal\): http\S+\?page=profile/);
     expect(html).toContain('Tom&#39;s week');
     expect(html).toContain('Open My Week');
   });

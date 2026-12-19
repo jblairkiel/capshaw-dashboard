@@ -58,7 +58,7 @@ compose.updateRequest = ({ people = [], note = '', from = '' }) => {
   }
 
   lines.push(
-    `You can see and change everything on My Household & Preferences: ${link('profile')}`,
+    `You can see and change everything on Settings: ${link('profile')}`,
     'If you have not made an account yet, you can make one at the same address.',
     '',
     ...(from ? [`Thank you,`, from, ''] : []),

@@ -142,7 +142,7 @@ describe('FindByWork — searching', () => {
   test('with nobody found, suggests adding their own', async () => {
     mockApi({ '/api/work/find': { success: true, title: 'Welders', bands: [{ id: 'same', label: 'Same work', people: [] }] } });
     render(<FindByWork query={{ q: 'welder' }} onQuery={() => {}} />);
-    expect(await screen.findByText('Nobody has added this yet. Add yours on My Household.')).toBeInTheDocument();
+    expect(await screen.findByText('Nobody has added this yet. Add yours in Settings.')).toBeInTheDocument();
   });
 
   test('says "Looking…" until the results come', async () => {

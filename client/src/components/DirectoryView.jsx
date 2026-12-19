@@ -530,7 +530,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
         <FindByWork query={workQuery} onQuery={setWorkQuery} canKeep={canEdit} />
       ) : (<>
       {workCount && workCount.filled === 0 && (
-        <p className="text-xs text-gray-400">Nobody has added their work or school yet. Add yours on My Household, then try Find by work.</p>
+        <p className="text-xs text-gray-400">Nobody has added their work or school yet. Add yours in Settings, then try Find by work.</p>
       )}
 
       {/* Search + Alphabet */}
