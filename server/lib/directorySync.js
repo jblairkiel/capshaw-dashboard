@@ -93,6 +93,7 @@ function syncDirectory(db, people, options = {}) {
       AND NOT EXISTS (SELECT 1 FROM worship_profile p     WHERE p.directory_id = d.id)
       AND NOT EXISTS (SELECT 1 FROM person_work pw        WHERE pw.directory_id = d.id)
       AND NOT EXISTS (SELECT 1 FROM person_dates pdt      WHERE pdt.directory_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM spouses sp            WHERE sp.directory_id = d.id)
   `).all().map(r => r.id).filter(id => !seen.has(id));
 
   const del = db.prepare('DELETE FROM directory WHERE id = ?');

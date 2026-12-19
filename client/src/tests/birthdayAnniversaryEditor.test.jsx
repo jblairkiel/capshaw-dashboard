@@ -76,7 +76,7 @@ describe('BirthdayAnniversaryEditor', () => {
     expect(screen.getByLabelText('Birthday year for Ray Harris')).toHaveValue('1962');
     fireEvent.click(save);
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved, []));
     expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/7/dates', expect.objectContaining({
       method: 'PUT',
       body: JSON.stringify({ birth_month: 3, birth_day: 14, birth_year: 1962, anniversary_month: 6, anniversary_day: 2, anniversary_year: null }),
@@ -110,6 +110,67 @@ describe('BirthdayAnniversaryEditor', () => {
 
     rerender(<BirthdayAnniversaryEditor person={{ id: 8, name: 'Jo Harris' }} disabled />);
     expect(screen.getByLabelText('Birthday month for Jo Harris')).toHaveValue('');
+  });
+});
+
+describe('BirthdayAnniversaryEditor with a spouse', () => {
+  const JO_DATES = { ...EMPTY_DATES, anniversary_month: 6, anniversary_day: 2, anniversary_year: 1990 };
+  const WITH_OPTIONS = {
+    ...RAY,
+    spouse: null,
+    spouse_options: [
+      { id: 8, name: 'Jo Harris', spouse_id: null, dates: JO_DATES },
+      { id: 9, name: 'Kit Harris', spouse_id: 12, dates: { ...EMPTY_DATES } },
+    ],
+  };
+
+  test('picking a spouse fills a blank anniversary from theirs and sends spouse_id', async () => {
+    const saved = { ...WITH_OPTIONS, spouse: { id: 8, name: 'Jo Harris' }, dates: JO_DATES };
+    const jo = { id: 8, name: 'Jo Harris' };
+    const fetchMock = respond({ success: true, person: saved, related: [jo] });
+    const onSaved = vi.fn();
+    render(<BirthdayAnniversaryEditor person={WITH_OPTIONS} onSaved={onSaved} />);
+
+    const picker = screen.getByLabelText('Married to, for Ray Harris');
+    expect(screen.getByRole('option', { name: 'Kit Harris (linked to someone else)' })).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: '8' } });
+    expect(screen.getByLabelText('Wedding anniversary month for Ray Harris')).toHaveValue('6');
+    expect(screen.getByLabelText('Wedding anniversary year for Ray Harris')).toHaveValue('1990');
+    expect(screen.getByText("Shared with Jo. A change here changes Jo's too.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save birthday & anniversary' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved, [jo]));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      ...EMPTY_DATES, anniversary_month: 6, anniversary_day: 2, anniversary_year: 1990, spouse_id: 8,
+    });
+  });
+
+  test('says which anniversary the couple keeps when the two differ', () => {
+    const ray = { ...WITH_OPTIONS, dates: { ...EMPTY_DATES, anniversary_month: 6, anniversary_day: 3 } };
+    render(<BirthdayAnniversaryEditor person={ray} />);
+    fireEvent.change(screen.getByLabelText('Married to, for Ray Harris'), { target: { value: '8' } });
+    expect(screen.getByLabelText('Wedding anniversary day for Ray Harris')).toHaveValue('3');
+    expect(screen.getByText("Jo Harris's profile says June 2, 1990. Saving puts June 3 on both of you.")).toBeInTheDocument();
+  });
+
+  test('unlinking sends spouse_id null, and without options nothing about a spouse is sent', async () => {
+    const linked = { ...WITH_OPTIONS, spouse: { id: 8, name: 'Jo Harris' }, dates: JO_DATES };
+    let fetchMock = respond({ success: true, person: WITH_OPTIONS });
+    const { unmount } = render(<BirthdayAnniversaryEditor person={linked} />);
+    expect(screen.getByLabelText('Married to, for Ray Harris')).toHaveValue('8');
+    fireEvent.change(screen.getByLabelText('Married to, for Ray Harris'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save birthday & anniversary' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).spouse_id).toBeNull();
+    unmount();
+
+    fetchMock = respond({ success: true, person: RAY });
+    render(<BirthdayAnniversaryEditor person={RAY} />);
+    expect(screen.queryByLabelText('Married to, for Ray Harris')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Birthday month for Ray Harris'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save birthday & anniversary' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('spouse_id');
   });
 });
 

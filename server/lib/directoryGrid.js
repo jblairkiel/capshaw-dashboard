@@ -27,6 +27,7 @@ const db = require('../db');
 const { photoOf, isWorshipParticipant, GENDERS, isGender } = require('./people');
 const personWork  = require('./personWork');
 const personDates = require('./personDates');
+const spouses = require('./spouses');
 const actionLog   = require('./actionLog');
 
 const MAX_CHANGES = 500;
@@ -426,11 +427,32 @@ function check(changes) {
         continue;
       }
       step.dates = dates;
+      step.anniversaryEdited = 'anniversary' in edits;
     }
     plan.push(step);
   }
 
+  // A married couple keeps one anniversary (lib/spouses.js), so one save
+  // cannot give the two of them different ones.
+  const byId = new Map(plan.map(step => [step.id, step]));
+  for (const step of plan) {
+    if (!step.anniversaryEdited) continue;
+    const other = byId.get(spouses.spouseOf(step.id));
+    if (!other || !other.anniversaryEdited || other.id < step.id) continue;
+    const same = ['anniversary_month', 'anniversary_day', 'anniversary_year']
+      .every(f => step.dates[f] === other.dates[f]);
+    if (!same) {
+      errors.push({ id: other.id, name: other.row.name, field: 'anniversary',
+        error: `${other.row.name} and ${step.row.name} are married and share one anniversary. Give them the same one.` });
+    }
+  }
+
   return { plan, conflicts, errors };
+}
+
+function anniversaryNow(id) {
+  const { anniversary_month, anniversary_day, anniversary_year } = personDates.get(id);
+  return { anniversary_month, anniversary_day, anniversary_year };
 }
 
 function applyPlan(plan, user) {
@@ -446,7 +468,12 @@ function applyPlan(plan, user) {
       ).run(...fields.map(f => step.directory[f]), JSON.stringify([...edited]), step.id);
     }
     if (step.work) personWork.save(step.id, step.work, user?.id);
-    if (step.dates) personDates.save(step.id, step.dates, user?.id);
+    if (step.dates) {
+      // The anniversary was not edited here: keep what is stored now, which a
+      // spouse's save a moment ago in this same plan may have changed.
+      const dates = step.anniversaryEdited ? step.dates : { ...step.dates, ...anniversaryNow(step.id) };
+      personDates.save(step.id, dates, user?.id);
+    }
   }
 }
 
@@ -493,7 +520,10 @@ function saveChanges(changes, user, { undoOf = null } = {}) {
     },
   });
 
-  const touched = [...new Set([...cells.map(c => c.id), ...conflicts.map(c => c.id)])];
+  // A spouse's anniversary changes with their partner's, so their row is sent
+  // back too.
+  const partners = plan.filter(step => step.anniversaryEdited).map(step => spouses.spouseOf(step.id)).filter(Boolean);
+  const touched = [...new Set([...cells.map(c => c.id), ...conflicts.map(c => c.id), ...partners])];
   return { saved: cells.length, conflicts, errors, saveId, rows: refreshed(touched) };
 }
 

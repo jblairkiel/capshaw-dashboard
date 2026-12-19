@@ -10,6 +10,8 @@ const worship = require('../lib/worship');
 const displayPrefs = require('../lib/displayPrefs');
 const personWork = require('../lib/personWork');
 const personDates = require('../lib/personDates');
+const spouses = require('../lib/spouses');
+const { sharedAnniversary } = require('../lib/spouseLinks');
 const {
   sameHousehold, photoOf,
   WORSHIP_ROLES, PREFERENCE_LEVELS,
@@ -59,6 +61,9 @@ function personPayload(person) {
     // Birthday and anniversary, years included: the same people may change
     // them. Other members see only the month and day (lib/personDates.js).
     dates: personDates.get(person.id),
+    // Who they are married to, and who in the household they could be linked
+    // to. The couple's anniversary is kept once for both (lib/spouses.js).
+    ...spouses.forProfile(person),
   };
 }
 
@@ -454,6 +459,11 @@ router.put('/person/:id/work', requireApproved, (req, res) => {
 // ─── PUT /api/profile/person/:id/dates — birthday and anniversary ─────────────
 // Both at once (lib/personDates.js): leaving one blank clears it. The years are
 // kept to the church office; the history names the days but not the years.
+//
+// spouse_id, when sent, is who they are married to: someone in the same
+// household, or null for nobody (lib/spouses.js). The anniversary saved here is
+// the couple's and is written to both. Linking someone new while this person's
+// anniversary is blank takes the spouse's.
 
 router.put('/person/:id/dates', requireApproved, (req, res) => {
   const person = getPerson(req.params.id);
@@ -465,16 +475,66 @@ router.put('/person/:id/dates', requireApproved, (req, res) => {
   const { dates, error } = personDates.normalize(req.body);
   if (error) return res.status(400).json({ success: false, error });
 
-  personDates.save(person.id, dates, req.user.id);
+  const before = spouses.spouseOf(person.id);
+  let spouseId = before;
+  let spouse = before ? getPerson(before) : null;
+  if (req.body && 'spouse_id' in req.body) {
+    const wanted = req.body.spouse_id;
+    if (wanted === null || wanted === '' || wanted === undefined) {
+      spouseId = null;
+      spouse = null;
+    } else {
+      const n = Number(wanted);
+      if (!Number.isInteger(n)) return res.status(400).json({ success: false, error: 'Pick a spouse from the household' });
+      // Keeping a spouse who has since moved away is allowed; a new link has
+      // to be someone in the household.
+      if (n !== before) {
+        const check = spouses.checkSpouse(person, n);
+        if (check.error) return res.status(400).json({ success: false, error: check.error });
+        spouse = check.other;
+      }
+      spouseId = n;
+    }
+  }
+
+  const linking = spouseId && spouseId !== before;
+  if (linking && !dates.anniversary_month) {
+    Object.assign(dates, sharedAnniversary(null, db.prepare('SELECT * FROM person_dates WHERE directory_id = ?').get(spouseId)));
+  }
+
+  db.transaction(() => {
+    if (spouseId !== before) {
+      if (spouseId) spouses.link(person.id, spouseId, req.user.id);
+      else spouses.unlink(person.id);
+    }
+    personDates.save(person.id, dates, req.user.id);
+  })();
+
+  const area = holdsArea(req.user, 'directory') ? 'directory' : 'my-household';
+  if (spouseId !== before) {
+    const was = before ? getPerson(before) : null;
+    actionLog.record(req.user, {
+      area,
+      action:   'update',
+      entity:   'spouse',
+      entityId: person.id,
+      summary:  spouseId
+        ? `Linked ${person.name} and ${spouse.name} as a married couple`
+        : `Removed the link between ${person.name} and ${was ? was.name : 'their spouse'}`,
+    });
+  }
   const line = personDates.describe(dates);
   actionLog.record(req.user, {
-    area:     holdsArea(req.user, 'directory') ? 'directory' : 'my-household',
+    area,
     action:   'update',
     entity:   'birthday and anniversary',
     entityId: person.id,
     summary:  line ? `Updated ${person.name}'s ${line}` : `Cleared ${person.name}'s birthday and anniversary`,
   });
-  res.json({ success: true, person: personPayload(getPerson(person.id)) });
+  // The spouse's anniversary and link change with this save, and so does a
+  // former spouse's link, so the page can show them as they are now.
+  const related = [...new Set([before, spouseId].filter(Boolean))].map(getPerson).filter(Boolean).map(personPayload);
+  res.json({ success: true, person: personPayload(getPerson(person.id)), related });
 });
 
 module.exports = router;

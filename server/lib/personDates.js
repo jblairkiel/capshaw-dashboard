@@ -15,9 +15,14 @@
 // these profile dates into rows of the same shape, and withProfileDates() puts
 // them on the page beside the site's list, dropping a site row that is plainly
 // the same person on the same day.
+//
+// A married couple keeps one anniversary (lib/spouses.js): saving either
+// spouse's dates writes the anniversary to both, and the page shows the couple
+// on one row.
 
 const db = require('../db');
 const { householdKey } = require('./people');
+const spouses = require('./spouses');
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
@@ -106,10 +111,10 @@ function get(directoryId) {
   return fromRow(db.prepare('SELECT * FROM person_dates WHERE directory_id = ?').get(directoryId));
 }
 
-function save(directoryId, dates, userId) {
+function write(directoryId, dates, userId) {
   if (isEmpty(dates)) {
     db.prepare('DELETE FROM person_dates WHERE directory_id = ?').run(directoryId);
-    return { ...EMPTY };
+    return;
   }
   db.prepare(`
     INSERT INTO person_dates (
@@ -125,6 +130,28 @@ function save(directoryId, dates, userId) {
       anniversary_year = excluded.anniversary_year,
       updated_at = excluded.updated_at, updated_by = excluded.updated_by
   `).run({ ...dates, directory_id: directoryId, updated_by: userId ?? null });
+}
+
+const anniversaryOf = dates => ({
+  anniversary_month: dates.anniversary_month ?? null,
+  anniversary_day:   dates.anniversary_day ?? null,
+  anniversary_year:  dates.anniversary_year ?? null,
+});
+
+// Saves a person's dates. When they are married, the anniversary is the
+// couple's, so it is written to the spouse too and the spouse's birthday is
+// left as it was. Answers the person's dates as stored.
+function save(directoryId, dates, userId) {
+  db.transaction(() => {
+    write(directoryId, dates, userId);
+    const spouseId = spouses.spouseOf(directoryId);
+    if (spouseId) {
+      const theirs = get(spouseId);
+      const shared = anniversaryOf(dates);
+      const changed = Object.keys(shared).some(f => theirs[f] !== shared[f]);
+      if (changed) write(spouseId, { ...theirs, ...shared }, userId);
+    }
+  })();
   return get(directoryId);
 }
 
@@ -168,12 +195,15 @@ function row({ kind, key, names, month, day, year, people }) {
   };
 }
 
-// One row per birthday, and one per couple's anniversary: people at the same
-// address who gave the same anniversary day are one couple.
+// One row per birthday, and one per couple's anniversary. A linked couple
+// (lib/spouses.js) is one couple wherever they live; otherwise people at the
+// same address who gave the same anniversary day are, as before spouses could
+// be linked.
 function calendarRows() {
   const people = db.prepare(`
-    SELECT d.id, d.name, d.address, d.zip, pd.*
+    SELECT d.id, d.name, d.address, d.zip, pd.*, s.spouse_id
       FROM person_dates pd JOIN directory d ON d.id = pd.directory_id
+      LEFT JOIN spouses s ON s.directory_id = d.id
      ORDER BY d.id ASC
   `).all();
 
@@ -188,7 +218,9 @@ function calendarRows() {
   const couples = new Map();
   for (const p of people) {
     if (!p.anniversary_month) continue;
-    const k = `${householdKey(p)}#${p.anniversary_month}-${p.anniversary_day}`;
+    const k = p.spouse_id
+      ? `couple#${Math.min(p.id, p.spouse_id)}-${Math.max(p.id, p.spouse_id)}`
+      : `${householdKey(p)}#${p.anniversary_month}-${p.anniversary_day}`;
     if (!couples.has(k)) couples.set(k, []);
     couples.get(k).push(p);
   }
