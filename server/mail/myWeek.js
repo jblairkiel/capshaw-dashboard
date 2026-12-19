@@ -121,7 +121,7 @@ compose.myWeek = ({ week }) => {
     ? `Your week: ${count(thisWeek.length)}, ${range(week.from, weekEnd)}`
     : `Your week: ${range(week.from, weekEnd)}`;
   const why = 'You are getting this because you have an account on the Capshaw member portal.';
-  const stop = 'To stop it, turn off "Your week, every Sunday" under My Household & Preferences';
+  const stop = 'To stop it, turn off "Your week, every Sunday" under Settings (your name at the top right of the portal)';
 
   const body = [
     first ? `${first},` : 'Hello,',

@@ -465,7 +465,7 @@ export function PreferencesTab({ onPick, onMarked }) {
           </div>
         </div>
         <p className="text-xs text-gray-500">
-          What each man has said he will do, set by him on My Household &amp; Preferences or recorded for him on the Service Roster.
+          What each man has said he will do, set by him on Settings or recorded for him on the Service Roster.
           The small number is how many times he has served that job in the weeks chosen.
         </p>
         {ticked.size > 0 && (

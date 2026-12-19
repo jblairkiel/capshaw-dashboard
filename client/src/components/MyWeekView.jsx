@@ -213,7 +213,7 @@ export default function MyWeekView({ onOpen }) {
       <p className="text-xs text-gray-500">
         This page is emailed to you on Sunday mornings when there is something on it.{' '}
         <button onClick={() => onOpen?.({ page: 'profile' })} className="underline">
-          Turn that off under My Household &amp; Preferences
+          Turn that off under Settings
         </button>
         .
       </p>

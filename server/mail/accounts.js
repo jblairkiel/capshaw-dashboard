@@ -179,7 +179,7 @@ compose.approved = ({ user, personName }) => {
     ? [
         `Your account is connected to ${personName} in the member directory, so`,
         'you can keep your household\'s details and worship preferences up to',
-        'date from "My Household & Preferences".',
+        'date from "Settings".',
         '',
       ]
     : [];

@@ -64,7 +64,7 @@ function PersonRow({ person }) {
 function Results({ result }) {
   const bands = result.bands.filter(b => b.people.length);
   if (!bands.length) {
-    return <p className="text-sm text-gray-400 py-6 text-center">Nobody has added this yet. Add yours on My Household.</p>;
+    return <p className="text-sm text-gray-400 py-6 text-center">Nobody has added this yet. Add yours in Settings.</p>;
   }
   return (
     <div className="space-y-4">

@@ -33,7 +33,7 @@ household would not be much of one. Neither route trusts the filename it is
 given beyond checking it against what is actually on disk.
 
 **Uploaded photos** (a person's own photo, or the family photo, put up from
-My Household or the directory) are shrunk in the browser before they are sent.
+Settings or the directory) are shrunk in the browser before they are sent.
 Picking a file opens a size box (`client/src/components/PhotoResizer.jsx`,
 `client/src/lib/photoResize.js`) with sizes measured on the photo's longest
 side: Small 640, Medium 1024, Large 1600 and Extra large 2048 pixels, offering

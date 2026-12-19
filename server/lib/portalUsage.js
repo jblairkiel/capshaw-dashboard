@@ -21,7 +21,7 @@ const PAGE_LABELS = {
   database: 'Church Records', directory: 'Member Directory', emails: 'Emails', groups: 'Church Groups',
   'how-it-works': 'How It Works', inbox: 'My Inbox', leadership: 'Elders & Deacons', livestreams: 'Livestreams',
   'mail-delivery': 'Email Delivery', 'mail-groups': 'Email Groups', 'member-attendance': 'Member Attendance',
-  'member-match': 'Member Match', profile: 'My Household & Preferences', 'record-keeping': 'Record Keeping',
+  'member-match': 'Member Match', profile: 'Settings', 'record-keeping': 'Record Keeping',
   rotations: 'Rotations', 'service-roster': 'Service Roster', signups: 'Sign-Ups', 'tour-report': 'Welcome Tour',
   upcoming: 'Upcoming Service', users: 'Members & Access', visitors: 'Guests',
 };

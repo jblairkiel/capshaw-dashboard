@@ -281,7 +281,7 @@ describe('App — landing and moving around', () => {
     ['Grow', 'Bible Class', 'BibleClassView'],
     ['Grow', 'Member Match', 'MemberMatchView'],
     ['Grow', 'Contributions', 'ContributionsView'],
-    ['My Church', 'My Household & Preferences', 'MyProfileView'],
+    ['My Church', 'Settings', 'MyProfileView'],
     ['My Church', 'My Inbox', 'InboxView'],
     ['My Church', 'How It Works', 'HowItWorksView'],
   ])('%s → %s opens its page for any member', async (group, page, view) => {

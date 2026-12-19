@@ -300,9 +300,56 @@ function WorkNudge({ household }) {
   );
 }
 
+// ─── Sections ─────────────────────────────────────────────────────────────────
+//
+// Settings is one page in four parts, reached from the profile menu at the top
+// right (and from My Church in the nav). Everything stays on the one page, so a
+// member can scroll through it all; the row of links at the top jumps to a part,
+// and a link that names one (?tab=notifications, say) opens there.
+
+const SETTINGS_SECTIONS = [
+  { id: 'details',       label: 'Your details' },
+  { id: 'household',     label: 'Household' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'display',       label: 'Display' },
+];
+
+const sectionAnchor = id => `settings-${id}`;
+
+function SectionLinks({ sections }) {
+  return (
+    <nav aria-label="Settings sections" className="flex flex-wrap gap-2">
+      {sections.map(s => (
+        <a
+          key={s.id}
+          href={`#${sectionAnchor(s.id)}`}
+          onClick={e => {
+            e.preventDefault();
+            document.getElementById(sectionAnchor(s.id))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="text-xs font-medium px-3 py-1.5 rounded-full bg-church-cream text-church-navy hover:bg-church-gold/20 transition-colors"
+        >
+          {s.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function Section({ id, title, children }) {
+  return (
+    <section id={sectionAnchor(id)} aria-labelledby={`${sectionAnchor(id)}-title`} className="space-y-3 scroll-mt-20">
+      <h2 id={`${sectionAnchor(id)}-title`} className="text-base font-semibold text-church-navy pt-2 border-t border-gray-200">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 // ─── Main view ────────────────────────────────────────────────────────────────
 
-export default function MyProfileView({ user }) {
+export default function MyProfileView({ user, initialSection = null }) {
   const [data,    setData]    = useState(null);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
@@ -319,6 +366,13 @@ export default function MyProfileView({ user }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // A link that names a part of the page opens on it, once it has drawn.
+  useEffect(() => {
+    if (loading || !initialSection) return;
+    if (!SETTINGS_SECTIONS.some(s => s.id === initialSection)) return;
+    document.getElementById(sectionAnchor(initialSection))?.scrollIntoView?.({ block: 'start' });
+  }, [loading, initialSection]);
 
   // `related` is anybody else the save changed: a spouse's shared anniversary.
   function handleSaved(updated, related = []) {
@@ -349,28 +403,58 @@ export default function MyProfileView({ user }) {
 
   if (error) return <div className="card text-center py-10 text-red-600 text-sm">{error}</div>;
 
+  const canExport = user?.role === 'approved' || user?.role === 'admin';
+
+  const notifications = (
+    <Section id="notifications" title="Notifications">
+      <EmailPreferences
+        notifications={data.notifications}
+        onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
+      />
+    </Section>
+  );
+
+  const display = (
+    <Section id="display" title="Display">
+      <DisplaySettings />
+    </Section>
+  );
+
+  const heading = (
+    <div>
+      <h2 className="section-heading mb-0">Settings</h2>
+      <p className="text-xs text-gray-400 mt-0.5">
+        Your details, your household, the emails and notifications you get, and how the portal looks.
+      </p>
+    </div>
+  );
+
   // Nobody in the directory matches this login yet.
   if (!data.linked) {
     return (
       <div className="space-y-4">
-        <h2 className="section-heading mb-0">My Household</h2>
-        <DisplaySettings />
-        <EmailPreferences
-          notifications={data.notifications}
-          onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
-        />
-        <DirectoryToPhone canExport={user?.role === 'approved' || user?.role === 'admin'} />
+        {heading}
+        <SectionLinks sections={SETTINGS_SECTIONS} />
 
-        <div className="card text-center py-10">
-          <p className="text-sm text-gray-600">
-            Your sign-in isn&apos;t matched to anyone in the church directory yet, so there is nothing else to edit here.
-          </p>
-          <p className="text-xs text-gray-400 mt-2">
-            We match automatically when your sign-in email is the one in the directory
-            {user?.email ? ` (yours is ${user.email})` : ''}. Ask the church office to link your account from
-            Admin → Members &amp; Access.
-          </p>
-        </div>
+        <Section id="details" title="Your details">
+          <div className="card text-center py-10">
+            <p className="text-sm text-gray-600">
+              Your sign-in isn&apos;t matched to anyone in the church directory yet, so there are no details to edit here.
+            </p>
+            <p className="text-xs text-gray-400 mt-2">
+              We match automatically when your sign-in email is the one in the directory
+              {user?.email ? ` (yours is ${user.email})` : ''}. Ask the church office to link your account from
+              Admin → Members &amp; Access.
+            </p>
+          </div>
+        </Section>
+
+        <Section id="household" title="Household">
+          <DirectoryToPhone canExport={canExport} />
+        </Section>
+
+        {notifications}
+        {display}
       </div>
     );
   }
@@ -385,12 +469,8 @@ export default function MyProfileView({ user }) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="section-heading mb-0">My Household</h2>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Your details, photos, work and school, and worship preferences, and those of everyone at your address.
-        </p>
-      </div>
+      {heading}
+      <SectionLinks sections={SETTINGS_SECTIONS} />
 
       {!canEdit && (
         <div className="card bg-amber-50 border border-amber-200 text-sm text-amber-800">
@@ -398,68 +478,70 @@ export default function MyProfileView({ user }) {
         </div>
       )}
 
-      <DisplaySettings />
-      <EmailPreferences
-        notifications={data.notifications}
-        onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
-      />
-      <DirectoryToPhone canExport={user?.role === 'approved' || user?.role === 'admin'} />
+      <Section id="details" title="Your details">
+        {canEdit && <WorkNudge household={data.household} />}
 
-      {canEdit && <WorkNudge household={data.household} />}
+        <div data-tour="profile-self">
+          <PersonCard
+            person={data.person}
+            isSelf
+            canEdit={canEditPerson(data.person)}
+            onSaved={handleSaved}
+            defaultOpen
+          />
+        </div>
+      </Section>
 
-      <FamilyPhotoEditor
-        person={data.person}
-        householdSize={data.household.length}
-        canEdit={canEditHousehold}
-        onSaved={handleHousehold}
-      />
-
-      {/* Moving everyone at once (the cards below change one person at a time).
-          Refreshed quietly afterwards, so the address card keeps its note. */}
-      <HouseholdAddressCard
-        personId={data.person.id}
-        canEdit={canEditHousehold}
-        onMoved={() => send(`${API}/me`).then(setData).catch(() => {})}
-      />
-
-      <div data-tour="profile-self">
-        <PersonCard
+      <Section id="household" title="Household">
+        <FamilyPhotoEditor
           person={data.person}
-          isSelf
-          canEdit={canEditPerson(data.person)}
-          onSaved={handleSaved}
-          defaultOpen
+          householdSize={data.household.length}
+          canEdit={canEditHousehold}
+          onSaved={handleHousehold}
         />
-      </div>
 
-      {others.length > 0 && (
-        <>
-          <h3 className="text-sm font-semibold text-church-navy pt-2">
-            My household <span className="text-gray-400 font-normal">({others.length})</span>
-          </h3>
-          {others.map(p => (
-            <PersonCard
-              key={p.id}
-              person={p}
-              canEdit={canEditPerson(p)}
-              onSaved={handleSaved}
-              defaultOpen={false}
-            />
-          ))}
-        </>
-      )}
+        {/* Moving everyone at once (the cards below change one person at a time).
+            Refreshed quietly afterwards, so the address card keeps its note. */}
+        <HouseholdAddressCard
+          personId={data.person.id}
+          canEdit={canEditHousehold}
+          onMoved={() => send(`${API}/me`).then(setData).catch(() => {})}
+        />
 
-      {canEdit && !canEditHousehold && (
-        <p className="text-xs text-gray-500">
-          You can change your own details. A parent in your household can change everyone&apos;s.
+        {others.length > 0 && (
+          <>
+            <h3 className="text-sm font-semibold text-church-navy pt-2">
+              My household <span className="text-gray-400 font-normal">({others.length})</span>
+            </h3>
+            {others.map(p => (
+              <PersonCard
+                key={p.id}
+                person={p}
+                canEdit={canEditPerson(p)}
+                onSaved={handleSaved}
+                defaultOpen={false}
+              />
+            ))}
+          </>
+        )}
+
+        {canEdit && !canEditHousehold && (
+          <p className="text-xs text-gray-500">
+            You can change your own details. A parent in your household can change everyone&apos;s.
+          </p>
+        )}
+
+        <p className="text-xs text-gray-400">
+          Household is everyone sharing your street address. Each parent can change the details of
+          everyone in it. If someone is missing or listed at the wrong address, the church office can
+          fix it from the Member Directory.
         </p>
-      )}
 
-      <p className="text-xs text-gray-400">
-        Household is everyone sharing your street address. Each parent can change the details of
-        everyone in it. If someone is missing or listed at the wrong address, the church office can
-        fix it from the Member Directory.
-      </p>
+        <DirectoryToPhone canExport={canExport} />
+      </Section>
+
+      {notifications}
+      {display}
     </div>
   );
 }
