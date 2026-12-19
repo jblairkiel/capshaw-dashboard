@@ -46,7 +46,7 @@ const anniversary = (id, into = db) => {
 let RAY, JO, KID, SAM, MEMBER, KEEPER;
 
 beforeEach(() => {
-  for (const t of ['action_log', 'directory_grid_saves', 'spouses', 'person_dates', 'users', 'directory']) {
+  for (const t of ['action_log', 'directory_grid_saves', 'spouses', 'person_dates', 'person_work', 'users', 'directory']) {
     db.prepare(`DELETE FROM ${t}`).run();
   }
   RAY = addPerson({ name: 'Ray Harris', address: '12 Oak St', zip: '35749' });
@@ -194,6 +194,37 @@ describe('PUT /api/profile/person/:id/dates with a spouse', () => {
     res = await request(app).put(`/api/profile/person/${RAY.id}/dates`).send({ spouse_id: 'x' });
     expect(res.status).toBe(400);
     expect(spouses.spouseOf(RAY.id)).toBeNull();
+  });
+
+  test('a child, who may edit only their own entry, cannot link a parent or change a parent\'s anniversary', async () => {
+    db.prepare("INSERT INTO person_work (directory_id, student_level, grade) VALUES (?, 'k12', '9')").run(KID.id);
+    db.prepare("INSERT INTO users (id, provider, provider_id, name, role) VALUES (5, 'local', '5', 'Kit', 'approved')").run();
+    const child = { id: 5, name: 'Kit Harris', role: 'approved', directory_id: KID.id };
+    addDates(JO, { anniversary_month: 6, anniversary_day: 2 });
+
+    let res = await request(buildApp(child)).put(`/api/profile/person/${KID.id}/dates`).send({ spouse_id: JO.id });
+    expect(res.status).toBe(403);
+    expect(spouses.spouseOf(KID.id)).toBeNull();
+
+    // Linked by the office, the child can still save their birthday, but not
+    // a different anniversary.
+    spouses.link(KID.id, JO.id);
+    dates.save(KID.id, { ...dates.EMPTY, anniversary_month: 6, anniversary_day: 2 });
+    res = await request(buildApp(child)).put(`/api/profile/person/${KID.id}/dates`)
+      .send({ birth_month: 1, birth_day: 5, anniversary_month: 6, anniversary_day: 2 });
+    expect(res.status).toBe(200);
+    res = await request(buildApp(child)).put(`/api/profile/person/${KID.id}/dates`)
+      .send({ anniversary_month: 7, anniversary_day: 9 });
+    expect(res.status).toBe(403);
+    expect(anniversary(JO.id)).toEqual([6, 2, null]);
+  });
+
+  test('the reply says which saved people this account may edit', async () => {
+    const res = await request(buildApp(MEMBER)).put(`/api/profile/person/${RAY.id}/dates`)
+      .send({ anniversary_month: 6, anniversary_day: 2, spouse_id: JO.id });
+    expect(res.status).toBe(200);
+    expect(res.body.person.can_edit).toBe(true);
+    expect(res.body.related).toEqual([expect.objectContaining({ id: JO.id, can_edit: true })]);
   });
 
   test('linking someone new takes both off their earlier links', () => {

@@ -12,6 +12,7 @@ const personWork = require('../lib/personWork');
 const personDates = require('../lib/personDates');
 const spouses = require('../lib/spouses');
 const { sharedAnniversary } = require('../lib/spouseLinks');
+const householdRights = require('../lib/householdRights');
 const {
   sameHousehold, photoOf,
   WORSHIP_ROLES, PREFERENCE_LEVELS,
@@ -78,10 +79,10 @@ function safeParse(json) {
 
 // ─── Authorization ────────────────────────────────────────────────────────────
 
-// Admins, and whoever looks after the member directory, may edit anybody.
-// Everyone else may edit only the people in their own household, which requires
+// Admins, and whoever looks after the member directory, may see anybody.
+// Everyone else may see the people in their own household, which requires
 // their account to be linked to a directory entry.
-function canEdit(user, person) {
+function canView(user, person) {
   if (!user || !person) return false;
   if (holdsArea(user, 'directory')) return true;
   if (!user.directory_id) return false;
@@ -89,16 +90,28 @@ function canEdit(user, person) {
   return sameHousehold(self, person);
 }
 
+// Changing them is narrower: each parent at the address may change everybody
+// there, and a child only their own entry (lib/householdRights.js).
+const canEdit = householdRights.canEditPerson;
+const canEditHousehold = householdRights.canEditHousehold;
+
+// A household member as the profile screens show them, with whether this
+// account may change them, so the page shows read-only cards where it may not.
+function editablePayload(user, person) {
+  return { ...personPayload(person), can_edit: canEdit(user, person) };
+}
+
 // ─── GET /api/profile/me ──────────────────────────────────────────────────────
 
 router.get('/me', requireAuth, (req, res) => {
   const person = req.user.directory_id ? getPerson(req.user.directory_id) : null;
+  const approved = req.user.role !== 'pending';
 
   res.json({
     success:      true,
     linked:       !!person,
-    person:       person ? personPayload(person) : null,
-    household:    person ? householdOf(person).map(personPayload) : [],
+    person:       person ? editablePayload(req.user, person) : null,
+    household:    person ? householdOf(person).map(p => editablePayload(req.user, p)) : [],
     roles:        WORSHIP_ROLES,
     levels:       PREFERENCE_LEVELS,
     fields:       EDITABLE_FIELDS,
@@ -107,7 +120,10 @@ router.get('/me', requireAuth, (req, res) => {
     // The directory area edits from the directory screen; members edit their
     // own household.
     canEditAll:   holdsArea(req.user, 'directory'),
-    canEdit:      req.user.role === 'admin' || (!!person && req.user.role !== 'pending'),
+    canEdit:      req.user.role === 'admin' || (!!person && approved),
+    // Whether this account is a parent at its address, who may change
+    // everybody there and the family photo. A child changes only their own entry.
+    canEditHousehold: approved && !!person && canEditHousehold(req.user, person),
   });
 });
 
@@ -116,10 +132,14 @@ router.get('/me', requireAuth, (req, res) => {
 router.get('/person/:id', requireApproved, (req, res) => {
   const person = getPerson(req.params.id);
   if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
-  if (!canEdit(req.user, person)) {
+  if (!canView(req.user, person)) {
     return res.status(403).json({ success: false, error: 'You can only view profiles in your own household' });
   }
-  res.json({ success: true, person: personPayload(person), household: householdOf(person).map(personPayload) });
+  res.json({
+    success:   true,
+    person:    editablePayload(req.user, person),
+    household: householdOf(person).map(p => editablePayload(req.user, p)),
+  });
 });
 
 // Everyone is opted into both until they say otherwise, so these reflect the
@@ -201,7 +221,7 @@ function photoOfKind(person, kind) {
 router.get('/person/:id/photo', requireApproved, (req, res) => {
   const person = getPerson(req.params.id);
   if (!person) return res.status(404).json({ success: false, error: 'Person not found' });
-  if (!canEdit(req.user, person)) {
+  if (!canView(req.user, person)) {
     return res.status(403).json({ success: false, error: 'You can only view photos in your own household' });
   }
 
@@ -222,8 +242,9 @@ router.get('/person/:id/photo', requireApproved, (req, res) => {
 // ─── Uploading photos ─────────────────────────────────────────────────────────
 // A person's own photo belongs to them; the family photo belongs to everybody
 // at the address and changes for all of them at once. Either may be put up or
-// taken down by anyone who may edit that person (canEdit): the directory's
-// keeper for anybody, a member for their own household.
+// taken down by the directory's keeper for anybody. In a household, a parent
+// may change both for everybody there, and a child only their own photo
+// (lib/householdRights.js).
 //
 // An uploaded or removed photo is marked edited, like a typed-in field, so the
 // next sync from capshawchurch.org does not put the site's portrait back over
@@ -261,11 +282,16 @@ function markEdited(person, field) {
   return JSON.stringify([...edited]);
 }
 
-function editablePerson(req, res) {
+function editablePerson(req, res, { wholeHousehold = false } = {}) {
   const person = getPerson(req.params.id);
   if (!person) { res.status(404).json({ success: false, error: 'Person not found' }); return null; }
-  if (!canEdit(req.user, person)) {
-    res.status(403).json({ success: false, error: 'You can only change photos in your own household' });
+  if (wholeHousehold ? !canEditHousehold(req.user, person) : !canEdit(req.user, person)) {
+    res.status(403).json({
+      success: false,
+      error: wholeHousehold
+        ? 'Only a parent in the household can change the family photo'
+        : 'You can only change photos in your own household',
+    });
     return null;
   }
   return person;
@@ -304,7 +330,7 @@ function setOwnPhoto(req, res, person, filename) {
     entityId: person.id,
     summary:  filename ? `Put up a photo of ${person.name}` : `Took down ${person.name}'s own photo`,
   });
-  res.json({ success: true, person: personPayload(getPerson(person.id)) });
+  res.json({ success: true, person: editablePayload(req.user, getPerson(person.id)) });
 }
 
 // Writes the family photo for everybody at the person's address ('' removes it).
@@ -324,8 +350,8 @@ function setFamilyPhoto(req, res, person, filename) {
   });
   res.json({
     success:   true,
-    person:    personPayload(getPerson(person.id)),
-    household: householdOf(person).map(personPayload),
+    person:    editablePayload(req.user, getPerson(person.id)),
+    household: householdOf(person).map(p => editablePayload(req.user, p)),
   });
 }
 
@@ -346,14 +372,14 @@ router.delete('/person/:id/photo', requireApproved, (req, res) => {
 // ─── PUT/DELETE /api/profile/person/:id/family-photo — the household's ───────
 
 router.put('/person/:id/family-photo', requireApproved, receivePhoto, (req, res) => {
-  const person = editablePerson(req, res);
+  const person = editablePerson(req, res, { wholeHousehold: true });
   if (!person) return;
   const filename = storeUpload(req, res);
   if (filename) setFamilyPhoto(req, res, person, filename);
 });
 
 router.delete('/person/:id/family-photo', requireApproved, (req, res) => {
-  const person = editablePerson(req, res);
+  const person = editablePerson(req, res, { wholeHousehold: true });
   if (person) setFamilyPhoto(req, res, person, '');
 });
 
@@ -399,7 +425,7 @@ router.patch('/person/:id', requireApproved, (req, res) => {
     before:   person,
     after:    updated,
   });
-  res.json({ success: true, person: personPayload(updated) });
+  res.json({ success: true, person: editablePayload(req.user, updated) });
 });
 
 // ─── PUT /api/profile/person/:id/worship — role preferences ───────────────────
@@ -425,7 +451,7 @@ router.put('/person/:id/worship', requireApproved, (req, res) => {
     summary:  `Updated ${person.name}'s worship preferences`,
     details:  { preferences },
   });
-  res.json({ success: true, person: personPayload(getPerson(person.id)) });
+  res.json({ success: true, person: editablePayload(req.user, getPerson(person.id)) });
 });
 
 // ─── PUT /api/profile/person/:id/work — Work & School ────────────────────────
@@ -453,7 +479,7 @@ router.put('/person/:id/work', requireApproved, (req, res) => {
     before,
     after,
   });
-  res.json({ success: true, person: personPayload(getPerson(person.id)), line });
+  res.json({ success: true, person: editablePayload(req.user, getPerson(person.id)), line });
 });
 
 // ─── PUT /api/profile/person/:id/dates — birthday and anniversary ─────────────
@@ -498,6 +524,15 @@ router.put('/person/:id/dates', requireApproved, (req, res) => {
   }
 
   const linking = spouseId && spouseId !== before;
+  // Linking a spouse, or changing the anniversary they share, changes the
+  // spouse's record too, so it takes the right to edit them as well.
+  if (spouseId && !canEdit(req.user, spouse)) {
+    const theirs = personDates.get(spouseId);
+    const changes = ['anniversary_month', 'anniversary_day', 'anniversary_year'].some(f => theirs[f] !== dates[f]);
+    if (linking || changes) {
+      return res.status(403).json({ success: false, error: `Only someone who may edit ${spouse.name} can change the anniversary they share` });
+    }
+  }
   if (linking && !dates.anniversary_month) {
     Object.assign(dates, sharedAnniversary(null, db.prepare('SELECT * FROM person_dates WHERE directory_id = ?').get(spouseId)));
   }
@@ -533,8 +568,9 @@ router.put('/person/:id/dates', requireApproved, (req, res) => {
   });
   // The spouse's anniversary and link change with this save, and so does a
   // former spouse's link, so the page can show them as they are now.
-  const related = [...new Set([before, spouseId].filter(Boolean))].map(getPerson).filter(Boolean).map(personPayload);
-  res.json({ success: true, person: personPayload(getPerson(person.id)), related });
+  const related = [...new Set([before, spouseId].filter(Boolean))].map(getPerson).filter(Boolean)
+    .map(p => editablePayload(req.user, p));
+  res.json({ success: true, person: editablePayload(req.user, getPerson(person.id)), related });
 });
 
 module.exports = router;
