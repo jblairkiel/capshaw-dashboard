@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PushInvite from './PushInvite';
 
 // My Week: the first page a member lands on. Everything they have said yes to,
 // or been put down for, over today and the next thirteen days — read from
@@ -178,6 +179,8 @@ export default function MyWeekView({ onOpen }) {
           {waiting > 0 && <span className="text-red-700 font-medium"> · {waiting} waiting on your answer</span>}
         </p>
       </header>
+
+      <PushInvite onOpenSettings={() => onOpen?.({ page: 'profile' })} />
 
       {!week.linked && (
         <div className="card border-amber-200 bg-amber-50 text-sm text-amber-900">
