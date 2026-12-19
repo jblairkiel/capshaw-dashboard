@@ -15,13 +15,23 @@ the same address, and each person's worship role preferences.
 | | Own entry | Own household | Anyone |
 |---|---|---|---|
 | `pending` | read-only | read-only | — |
-| `approved` (Member) | ✅ | ✅ | — |
+| `approved` (Member), a parent | ✅ | ✅ | — |
+| `approved` (Member), a child | ✅ | read-only | — |
 | Holds `directory` | ✅ | ✅ | ✅ (from **Church Office → Member Directory**) |
 | `admin` | ✅ | ✅ | ✅ |
 
 A *household* is everyone sharing a street address — the same grouping the
 directory shows as a family. Someone with no address on file is a household of
 one, so a blank address never pulls in strangers.
+
+**Parents and children.** Both parents may fully edit their household: every
+person's details, photos, Work & School, dates and worship preferences, and
+what the household shares (the family photo, and whether it is on the Member
+Map). Neither parent is above the other. The directory records no
+relationships, so `server/lib/householdRights.js` goes by what it does record:
+someone marked as a K-12 student on Work & School, or whose recorded birthday
+makes them under 18, is a *child*, and everybody else at the address counts as
+a parent. A child sees the whole household but changes only their own entry.
 
 **The directory on your phone.** Any approved member can choose **Add the
 directory to my phone** here. `GET /api/profile/directory.vcf`
@@ -231,7 +241,7 @@ people who already read those addresses on the family cards. Tapping a pin
 shows the family, who lives there, the address and a **Directions** link.
 
 **Leaving a household off.** Above the map, a member whose entry has an
-address sees **Show our home on the Member Map**. Unticking it sets
+address sees **Show our home on the Member Map**; a parent there may change it (a child sees it greyed out). Unticking it sets
 `directory.map_hidden` on everybody at that address, and a household with it
 set on anybody is left off. Whoever holds `directory` can do the same for any
 household through `PUT /api/member-map/household/:personId`, and sees how many

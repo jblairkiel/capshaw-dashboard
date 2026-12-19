@@ -143,10 +143,12 @@ function OwnHousehold({ mine, onChange, saving }) {
       <input
         type="checkbox"
         checked={!mine.hidden}
-        disabled={saving}
+        // Only a parent at the address may change this; anyone else sees it.
+        disabled={saving || mine.canChange === false}
         onChange={e => onChange(!e.target.checked)}
       />
       Show our home on the Member Map
+      {mine.canChange === false && <span className="text-xs text-gray-400">(a parent can change this)</span>}
     </label>
   );
 }

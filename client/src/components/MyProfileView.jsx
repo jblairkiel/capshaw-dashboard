@@ -373,6 +373,11 @@ export default function MyProfileView({ user }) {
   }
 
   const canEdit = data.canEdit;
+  // Each parent at the address may change everybody there; a child only their
+  // own entry. The server says which per person (can_edit) and for the family
+  // photo (canEditHousehold); an older server without them meant everybody.
+  const canEditPerson = p => canEdit && p.can_edit !== false;
+  const canEditHousehold = canEdit && data.canEditHousehold !== false;
   const others  = data.household.filter(p => p.id !== data.person.id);
 
   return (
@@ -402,7 +407,7 @@ export default function MyProfileView({ user }) {
       <FamilyPhotoEditor
         person={data.person}
         householdSize={data.household.length}
-        canEdit={canEdit}
+        canEdit={canEditHousehold}
         onSaved={handleHousehold}
       />
 
@@ -410,7 +415,7 @@ export default function MyProfileView({ user }) {
         <PersonCard
           person={data.person}
           isSelf
-          canEdit={canEdit}
+          canEdit={canEditPerson(data.person)}
           onSaved={handleSaved}
           defaultOpen
         />
@@ -425,7 +430,7 @@ export default function MyProfileView({ user }) {
             <PersonCard
               key={p.id}
               person={p}
-              canEdit={canEdit}
+              canEdit={canEditPerson(p)}
               onSaved={handleSaved}
               defaultOpen={false}
             />
@@ -433,9 +438,16 @@ export default function MyProfileView({ user }) {
         </>
       )}
 
+      {canEdit && !canEditHousehold && (
+        <p className="text-xs text-gray-500">
+          You can change your own details. A parent in your household can change everyone&apos;s.
+        </p>
+      )}
+
       <p className="text-xs text-gray-400">
-        Household is everyone sharing your street address. If someone is missing or listed at the
-        wrong address, the church office can fix it from the Member Directory.
+        Household is everyone sharing your street address. Each parent can change the details of
+        everyone in it. If someone is missing or listed at the wrong address, the church office can
+        fix it from the Member Directory.
       </p>
     </div>
   );

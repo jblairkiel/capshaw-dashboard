@@ -23,6 +23,7 @@ const { requireApproved, holdsArea } = require('../middleware/auth');
 const actionLog = require('../lib/actionLog');
 const memberMap = require('../lib/memberMap');
 const { sameHousehold } = require('../lib/people');
+const householdRights = require('../lib/householdRights');
 
 const getPerson = id => db.prepare('SELECT * FROM directory WHERE id = ?').get(id);
 
@@ -31,12 +32,17 @@ function householdOf(person) {
 }
 
 // The viewer's own household on the map: whether it is shown, and whether they
-// can change that (only with a street address to put on it).
+// can change that (only with a street address to put on it, and only a parent
+// at that address: lib/householdRights.js).
 function mine(user) {
   const self = user.directory_id ? getPerson(user.directory_id) : null;
   if (!self || !(self.address || '').trim()) return null;
   const household = householdOf(self);
-  return { personId: self.id, hidden: household.some(p => p.map_hidden) };
+  return {
+    personId:  self.id,
+    hidden:    household.some(p => p.map_hidden),
+    canChange: householdRights.canEditHousehold(user, self),
+  };
 }
 
 router.get('/', requireApproved, async (req, res) => {
@@ -258,6 +264,9 @@ router.put('/household/:personId', requireApproved, (req, res) => {
   const self = req.user.directory_id ? getPerson(req.user.directory_id) : null;
   if (!keeper && !sameHousehold(self, person)) {
     return res.status(403).json({ success: false, error: 'You can only change this for your own household' });
+  }
+  if (!householdRights.canEditHousehold(req.user, person)) {
+    return res.status(403).json({ success: false, error: 'Only a parent in the household can change this' });
   }
   if (typeof req.body?.hidden !== 'boolean') {
     return res.status(400).json({ success: false, error: 'Say whether to hide the household (true or false)' });

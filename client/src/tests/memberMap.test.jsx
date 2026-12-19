@@ -131,6 +131,15 @@ describe('MemberMap', () => {
     expect(await screen.findByText('You can only change this for your own household')).toBeInTheDocument();
   });
 
+  test('a child sees the choice but cannot change it', async () => {
+    mockApi([data({ mine: { personId: 7, hidden: false, canChange: false } })]);
+    render(<MemberMap />);
+    const box = await screen.findByRole('checkbox', { name: /Show our home on the Member Map/ });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByText('(a parent can change this)')).toBeInTheDocument();
+  });
+
   test('a failed load says so, with or without a message', async () => {
     mockApi([{ success: false, error: 'Account pending approval' }]);
     const { unmount } = render(<MemberMap />);
