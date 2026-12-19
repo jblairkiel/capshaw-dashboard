@@ -161,7 +161,8 @@ describe('the FAQ\'s tab', () => {
     // The marked words split the question into pieces, so it is found by part.
     const mapQuestion = () => question(/keep our home off the Member/);
     expect(mapQuestion()).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Your address still shows on your family card.')).toBeInTheDocument();
+    // Its answer is open, with "address" marked inside it.
+    expect(screen.getByRole('region', { name: /Privacy/ }).textContent).toContain('Your address still shows on your family card.');
     expect(document.querySelectorAll('mark').length).toBeGreaterThan(0);
     expect(screen.getByText(/1 of 3 questions mentions that/)).toBeInTheDocument();
     // A match can still be closed by hand.
