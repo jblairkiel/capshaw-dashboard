@@ -220,6 +220,9 @@ capshaw-dashboard/
 | `GOOGLE_MAPS_GEOCODING_KEY` | For the Member Map | Server key for the Geocoding API. Falls back to `GOOGLE_MAPS_API_KEY`, which only works if that key is not restricted to websites |
 | `GOOGLE_MAPS_MAP_ID` | No | Map ID for Google's newer pins on the Member Map |
 | `GOOGLE_MAPS_PLACES_KEY` | No | Key for Move household's address search (Places API (New)); falls back to the geocoding key |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | For phone notifications | Web push key pair, made once with `npx web-push generate-vapid-keys`. Keep the private key secret |
+| `VAPID_SUBJECT` | For phone notifications | Contact address for the push services, as `mailto:someone@example.org`. Phone notifications need all three |
+| `PUSH_TEST_MODE` | No | `on` by default: only admins get phone notifications. Set `off` to send to every member who turned them on |
 | `YOUTUBE_CHANNEL` | No | Channel handle for the Livestreams tab (default `@CapshawChurch`) |
 | `YOUTUBE_CHANNEL_ID` | No | Skips the handle lookup by giving the `UC…` channel id outright |
 | `NODE_ENV` | Production only | Set to `production` to serve the React build |

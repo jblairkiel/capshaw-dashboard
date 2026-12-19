@@ -40,6 +40,7 @@ const bulletinRoutes             = require('./routes/bulletin');
 const groupRoutes                = require('./routes/groups');
 const commentRoutes              = require('./routes/comments');
 const notificationRoutes         = require('./routes/notifications');
+const pushRoutes                 = require('./routes/push');
 const bugReportRoutes            = require('./routes/bugReports');
 const memberMatchRoutes          = require('./routes/memberMatch');
 const contributionRoutes         = require('./routes/contributions');
@@ -219,6 +220,7 @@ function createApp() {
   app.use('/api/groups',          groupRoutes);
   app.use('/api/comments',        commentRoutes);
   app.use('/api/notifications',   notificationRoutes);
+  app.use('/api/push',            pushRoutes);
   app.use('/api/bug-reports',     bugReportRoutes);
   app.use('/api/member-match',    memberMatchRoutes);
   app.use('/api/contributions',   contributionRoutes);
@@ -258,6 +260,12 @@ function createApp() {
       maxAge: '365d',
       fallthrough: false,
     }));
+    // The phone notifications worker (client/public/sw.js) has to be checked
+    // for a new version on every visit, so it is never cached.
+    app.get('/sw.js', staticRateLimit, (req, res) => {
+      res.set('Cache-Control', 'no-cache');
+      res.sendFile(path.join(clientDist, 'sw.js'));
+    });
     app.use(staticRateLimit, express.static(clientDist));
     // The privacy policy and terms of service (client/public/*.html), at the
     // short addresses given to Google and Facebook. They are public, like

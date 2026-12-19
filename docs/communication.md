@@ -95,6 +95,33 @@ Everything is scoped to the account asking. The user id comes from the session,
 and the ids a request names are matched against it in the `WHERE` clause, so
 there is no way to read or clear somebody else's bell.
 
+### Phone notifications
+
+A copy of a bell notification on a member's phone, as standard web push
+(`server/lib/push.js`, `client/public/sw.js`). It is free and needs no app: the
+portal signs each push with its own key pair (`VAPID_*` in `.env`) and the
+phone maker's push service (Apple, Google or Mozilla) delivers it.
+
+- **Off until turned on.** A member turns it on for each device in
+  **Settings → Notifications → Phone notifications**. The phone asks for
+  permission only after that tap. On an iPhone or iPad it works only from the
+  portal's Home Screen icon (iOS 16.4 or later), so in Safari the card shows how
+  to add the icon instead.
+- **What goes.** Every bell kind is in one of six groups. Serving and turns,
+  meetings and groups, and worship planning are on by default; replies, classes
+  and site upkeep are off. Each member can change them.
+- **Only the title.** A push carries the notification's one-line title and the
+  page it opens, never its details, because lock screens are seen by others.
+- **Quiet hours.** 9 PM to 7 AM church time by default; a push in them waits in
+  `push_outbox` until they end. Members can change the hours or turn them off.
+- **Test mode.** Until `PUSH_TEST_MODE=off`, only admins' devices get pushes.
+  **Send a test notification** works for anyone, to their own devices.
+- **Sending.** `notify()` queues the copies after writing the bell entries; a
+  sweep every 30 seconds sends what is due. A device its push service says is
+  gone is forgotten. A push not sent within two days is dropped.
+- **Badge.** The Home Screen icon shows the bell's unread count where the phone
+  supports it, and the bell keeps it in step as notifications are read.
+
 ## Email
 
 Workflow notifications, account mail, and distribution groups. **Church Office →

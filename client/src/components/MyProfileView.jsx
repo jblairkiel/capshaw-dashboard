@@ -4,6 +4,7 @@ import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
 import DisplaySettings from './DisplaySettings';
+import PhoneNotifications from './PhoneNotifications';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import { HouseholdAddressCard } from './HouseholdMove';
@@ -407,6 +408,7 @@ export default function MyProfileView({ user, initialSection = null }) {
 
   const notifications = (
     <Section id="notifications" title="Notifications">
+      <PhoneNotifications />
       <EmailPreferences
         notifications={data.notifications}
         onSaved={notifications => setData(prev => prev && ({ ...prev, notifications }))}
