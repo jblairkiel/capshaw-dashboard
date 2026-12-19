@@ -201,6 +201,7 @@ module.exports = {
   queryOf,
   households,
   geocode,
+  remember,
   mapData,
   setHidden,
 };

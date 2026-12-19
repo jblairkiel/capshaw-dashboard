@@ -7,6 +7,7 @@ import { telHref, smsHref } from '../lib/phone';
 import { contactInputProps } from '../lib/worship';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
+import { MoveHouseholdDialog } from './HouseholdMove';
 import FindByWork from './FindByWork';
 import DirectoryGridView from './DirectoryGridView';
 import MemberMap from './MemberMap';
@@ -238,6 +239,12 @@ function FamilyPhotoModal({ family, onSaved, onClose }) {
 
 // ─── Family card ──────────────────────────────────────────────────────────────
 
+const HomeIcon = () => (
+  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10" />
+  </svg>
+);
+
 const CameraIcon = () => (
   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -247,7 +254,7 @@ const CameraIcon = () => (
 
 // Without canEdit the card is for looking people up: names, photos, address,
 // tap-to-call numbers and email, with no edit, remove or photo buttons.
-function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, work = {}, onFindWork }) {
+function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, onMove, work = {}, onFindWork }) {
   const { familyName, address, city, state, zip, members } = family;
   const location = [address, city, state, zip].filter(Boolean).join(', ');
   // Everybody at an address shares the family photo, so any one of them shows it.
@@ -273,6 +280,17 @@ function FamilyCard({ family, canEdit = false, onEdit, onDelete, onFamilyPhoto, 
           >
             <CameraIcon />
             <span className="sr-only sm:not-sr-only">{withFamilyPhoto ? 'Change' : 'Add photo'}</span>
+          </button>
+        )}
+        {canEdit && onMove && (
+          <button
+            onClick={() => onMove(family)}
+            className="shrink-0 flex items-center gap-1 text-xs text-gray-400 hover:text-church-navy px-1.5 py-1 rounded"
+            title="Move this household to a new address"
+            aria-label={`Move the ${familyName} family`}
+          >
+            <HomeIcon />
+            <span className="sr-only sm:not-sr-only">Move</span>
           </button>
         )}
       </div>
@@ -339,6 +357,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
   const [letter,     setLetter]     = useState('');
   const [modal,      setModal]      = useState(null);
   const [familyPhoto, setFamilyPhoto] = useState(null);
+  const [moving,     setMoving]     = useState(null);
   const [error,      setError]      = useState('');
   const [syncing,    setSyncing]    = useState(false);
   const [syncMsg,    setSyncMsg]    = useState('');
@@ -569,6 +588,7 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
               onEdit={setModal}
               onDelete={handleDelete}
               onFamilyPhoto={setFamilyPhoto}
+              onMove={setMoving}
               work={work}
               onFindWork={findWork}
             />
@@ -584,6 +604,15 @@ export default function DirectoryView({ canEdit = false, canSync = false }) {
           onPhotoSaved={p => mergePeople([p])}
           onWorkSaved={() => loadWork()}
           onClose={() => setModal(null)}
+        />
+      )}
+
+      {canEdit && moving && (
+        // Anybody in the household will do: the server finds the rest by address.
+        <MoveHouseholdDialog
+          personId={moving.members[0].id}
+          onClose={() => setMoving(null)}
+          onMoved={() => load()}
         />
       )}
 

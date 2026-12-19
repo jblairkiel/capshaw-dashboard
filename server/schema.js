@@ -1839,6 +1839,26 @@ function initSchema(db) {
     );
   `);
 
+  // ── Address checks ─────────────────────────────────────────────────────────
+  // How a household's address was last set by Move household
+  // (lib/householdMove.js): picked from Google's address lookup ('lookup') or
+  // typed in by hand because the lookup did not have it ('manual'). `query`
+  // is the address as it was then (lib/memberMap.js queryOf), so the row only
+  // speaks for the address while it is still the one on file: anybody who
+  // edits the address another way leaves it unchecked again. A place id is
+  // the one thing from Google its terms let a site keep for good.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS address_checks (
+      directory_id    INTEGER PRIMARY KEY REFERENCES directory(id) ON DELETE CASCADE,
+      query           TEXT    NOT NULL,
+      source          TEXT    NOT NULL,
+      place_id        TEXT    NOT NULL DEFAULT '',
+      checked_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      checked_by      INTEGER,  -- users.id; a plain number, like action_log.user_id
+      checked_by_name TEXT    NOT NULL DEFAULT ''
+    );
+  `);
+
   // ── Birthdays and anniversaries from profiles ──────────────────────────────
   // A person's birthday and wedding anniversary, typed on their profile by
   // their household or whoever looks after the directory (lib/personDates.js).

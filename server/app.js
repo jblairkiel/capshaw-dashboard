@@ -51,6 +51,7 @@ const communionPrepRoutes        = require('./routes/communionPrep');
 const rotationRoutes             = require('./routes/rotations');
 const myWeekRoutes               = require('./routes/myWeek');
 const memoryVerseRoutes          = require('./routes/memoryVerses');
+const householdAddressRoutes     = require('./routes/householdAddress');
 const paths                      = require('./lib/paths');
 const { requireSiteAuth, limitPending } = require('./middleware/auth');
 const { emptyBody } = require('./middleware/emptyBody');
@@ -204,6 +205,7 @@ function createApp() {
   app.use('/api/work',            workRoutes);
   app.use('/api/directory-grid',  directoryGridRoutes);
   app.use('/api/member-map',      memberMapRoutes);
+  app.use('/api/household-address', householdAddressRoutes);
   app.use('/api/workflows',       workflowRoutes);
   app.use('/api/mail',            mailRoutes);
   app.use('/api/emails',          emailRoutes);

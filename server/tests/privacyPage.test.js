@@ -20,9 +20,9 @@ const privacy = fs.readFileSync(path.join(root, 'client', 'public', 'privacy.htm
 const authSource = fs.readFileSync(path.join(root, 'server', 'routes', 'auth.js'), 'utf8');
 
 // Every table the schema makes, as of the last time the privacy page was
-// checked against it (December 18, 2026).
+// checked against it (December 19, 2026).
 const KNOWN_TABLES = [
-  'action_log', 'anniversaries', 'announcements', 'attendance', 'attendance_statuses',
+  'action_log', 'address_checks', 'anniversaries', 'announcements', 'attendance', 'attendance_statuses',
   'bible_quiz_accepts', 'bible_quiz_answers', 'bible_quiz_flags', 'bible_quiz_games', 'bible_quiz_retired',
   'bug_reports', 'bulletin_issues', 'bulletins', 'church_group_members', 'church_groups',
   'communion_prep_signups', 'communion_prep_years', 'contributions', 'custom_game_questions',
@@ -54,6 +54,7 @@ const DESCRIBED = {
   person_work:         ['work and school', 'grade'],
   person_dates:        ['birthdays and wedding anniversaries', 'years are seen only by the church office'],
   geocodes:            ['Member Map', 'sends each home address to Google'],
+  address_checks:      ['Move household', 'confirmed that way or typed in by hand'],
   member_attendance:   ['who was at each service'],
   visitors:            ['guests'],
   sessions:            ['keep you signed in'],
