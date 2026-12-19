@@ -72,6 +72,37 @@ recorded in `directory.edited_fields` and skipped on future syncs. People the
 website drops are removed only if they are pure scrape artifacts — never if
 they were edited, linked to an account, or carry preferences.
 
+**Moving a household.** **Move household** on My Household (and **Move** on a
+family card in **Church Office → Member Directory**, for whoever holds
+`directory`) gives everyone who is moving a new address in one step, instead
+of editing each person. Like the family photo, it is for a parent in the
+household (`server/lib/householdRights.js`), and the directory area for anyone.
+
+- **Who is moving.** Everybody is ticked; untick anyone staying behind, and
+  they keep the old address as a household of their own.
+- **Finding the address.** Typing in *Find the new address* asks the server for
+  suggestions (`GET /api/household-address/lookup`), and picking one fills the
+  street, city, state and zip from Google (`GET .../lookup/place/:placeId`).
+  Such an address is saved as **confirmed**. The page never holds a Google key;
+  the server asks for it.
+- **Typed by hand.** When the lookup doesn't have the address, or a picked one is
+  then changed (a unit number added, say), it is saved exactly as typed and
+  marked **typed in by hand**. A pick with no house number (a street or a town)
+  is never counted as confirmed.
+- **Moving in with somebody.** A household is everyone at one address, so moving
+  to an address where someone else already lives asks first, then makes them
+  one household.
+- **The map follows.** A confirmed address comes with Google's position, which
+  is kept for the Member Map at once; a hand-typed one is looked up by the map
+  on its next visit, like any new address.
+
+How each person's address was set is kept in `address_checks`, with the
+address as it was then, so the mark only speaks for that address: editing the
+address any other way leaves it unmarked again. Every move is in the action
+history, with the old and new address and how it was set, and the address
+fields are marked edited so the website sync leaves them alone. See
+`server/lib/householdMove.js` and `server/lib/addressLookup.js`.
+
 > [!NOTE]
 > **Note on trust:** a member can change their own address, and doing so moves
 > them into whatever household matches that address. Members are already
@@ -291,6 +322,11 @@ which a congregation this size will not reach):
    key restricted to websites cannot be used for this.
 4. Optional: create a Map ID and set `GOOGLE_MAPS_MAP_ID` for Google's newer
    pins. Without it the classic pins are used.
+5. For Move household's address search: turn on the **Places API (New)** and
+   add it to the server key's allowed APIs (or make a key for it alone and set
+   it as `GOOGLE_MAPS_PLACES_KEY`). Without it the search still works, through
+   the Geocoding API, but it finds whole addresses better than half-typed ones;
+   the server tries Places again once an hour.
 
 Until a browser key is set the tab says the map is not set up and lists every
 household with an **Open in Google Maps** link, which needs no key.

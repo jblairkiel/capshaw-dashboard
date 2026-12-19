@@ -6,6 +6,7 @@ import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
 import DisplaySettings from './DisplaySettings';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
+import { HouseholdAddressCard } from './HouseholdMove';
 import { displayLine, hasWork } from '../lib/work';
 
 const API = '/api/profile';
@@ -409,6 +410,14 @@ export default function MyProfileView({ user }) {
         householdSize={data.household.length}
         canEdit={canEditHousehold}
         onSaved={handleHousehold}
+      />
+
+      {/* Moving everyone at once (the cards below change one person at a time).
+          Refreshed quietly afterwards, so the address card keeps its note. */}
+      <HouseholdAddressCard
+        personId={data.person.id}
+        canEdit={canEditHousehold}
+        onMoved={() => send(`${API}/me`).then(setData).catch(() => {})}
       />
 
       <div data-tour="profile-self">
