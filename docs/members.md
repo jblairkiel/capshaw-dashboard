@@ -7,7 +7,9 @@ Personal details, contributions, church groups, the member map, Member Match and
 ## Personal Info & Worship Preferences
 
 Every member can keep their own details current instead of asking an admin.
-The **My Household** tab shows the person's directory entry, everyone else at
+**Settings** (from the profile menu at the top right, or My Church → Settings;
+it was called My Household & Preferences) is one page in four parts: Your
+details, Household, Notifications and Display. It shows the person's directory entry, everyone else at
 the same address, and each person's worship role preferences.
 
 **Who may edit what**
@@ -62,7 +64,7 @@ men who say it in person rather than typing it in; both screens go through
 by email at sign-in, but only when exactly one entry matches — a shared family
 email is never guessed at. Admins can set the link by hand from **Church
 Office → Members & Access**; an existing link is never re-pointed
-automatically. Until an account is linked, My Household explains that and
+automatically. Until an account is linked, Settings explains that and
 points the person at the church office.
 
 **Edits survive re-scraping.** The scraper used to wipe the directory and
@@ -72,7 +74,7 @@ recorded in `directory.edited_fields` and skipped on future syncs. People the
 website drops are removed only if they are pure scrape artifacts — never if
 they were edited, linked to an account, or carry preferences.
 
-**Moving a household.** **Move household** on My Household (and **Move** on a
+**Moving a household.** **Move household** on Settings (and **Move** on a
 family card in **Church Office → Member Directory**, for whoever holds
 `directory`) gives everyone who is moving a new address in one step, instead
 of editing each person. Like the family photo, it is for a parent in the

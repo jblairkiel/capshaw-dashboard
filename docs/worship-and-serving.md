@@ -92,7 +92,7 @@ is showing.
 **Church Office → Service Roster** is the page for the question that comes
 before the schedule: *what will each man volunteer for?*
 
-A man can say so himself on **My Household & Preferences** — and plenty never
+A man can say so himself on **Settings** — and plenty never
 will, because they say it in the foyer instead. So the schedule keeper writes
 it down for him here, against the same ten roles and the same three answers
 (*glad to*, *willing*, *rather not*). It is the same `worship_preferences`
@@ -289,7 +289,7 @@ coordinator, `PATCH /:id`, `POST /:id/members`, `DELETE /:id/members/:directoryI
 ## Monthly Worship Schedule
 
 A workflow that builds a month of worship assignments from the preferences
-people set on My Household, owned by the **`serving-schedule`** area. (The
+people set on Settings, owned by the **`serving-schedule`** area. (The
 Serving Schedule page can also lay out an empty month directly — see
 [Serving Schedule](#serving-schedule). This workflow is the version that fills
 the names in for you.)
