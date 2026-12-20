@@ -1,0 +1,3 @@
+Capshaw Dashboard API running on http://localhost:3101
+[scraper] No cached data — running initial scrape…
+[mail] TEST MODE — all mail is redirected to mail-redirect@example.invalid

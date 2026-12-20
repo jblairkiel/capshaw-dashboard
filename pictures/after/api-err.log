@@ -1,0 +1,8 @@
+◇ injected env (0) from .env
+◇ injected env (0) from .env
+◇ injected env (0) from .env
+◇ injected env (0) from .env
+◇ injected env (0) from .env
+(node:3434) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from 'express-rate-limit'. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[scraper] Initial scrape failed: CAPSHAW_MEMBER_USERNAME / PASSWORD not set in .env
