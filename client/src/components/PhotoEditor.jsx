@@ -87,7 +87,7 @@ function RemoveButton({ label, disabled, onClick }) {
 
 // ─── One person's own photo ───────────────────────────────────────────────────
 
-export function OwnPhotoEditor({ person, canEdit, onSaved }) {
+export function OwnPhotoEditor({ person, canEdit, onSaved, hideTitle = false }) {
   const [cropping, setCropping] = useState(false);
   const [picked, setPicked] = useState(null);
   const { busy, error, run } = usePhotoAction(json => { setCropping(false); setPicked(null); onSaved(json.person); });
@@ -102,7 +102,7 @@ export function OwnPhotoEditor({ person, canEdit, onSaved }) {
 
   return (
     <div className="space-y-2" role="group" aria-label={`Photo of ${person.name}`}>
-      <h4 className="text-sm font-semibold text-church-navy">Photo</h4>
+      <h4 className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-church-navy'}>Photo</h4>
       <div className="flex items-center gap-3">
         <PersonPhoto person={person} size={72} />
         <div className="min-w-0 space-y-2">

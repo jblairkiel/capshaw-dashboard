@@ -375,7 +375,7 @@ describe('DirectoryView — changing the directory', () => {
 
     fireEvent.click(screen.getAllByTitle('Edit')[0]);
     fireEvent.change(await screen.findByPlaceholderText('First Last'), { target: { value: 'Raymond Harris' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact details' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/profile/person/1', expect.objectContaining({ method: 'PATCH' })

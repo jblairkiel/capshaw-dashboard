@@ -12,7 +12,7 @@ import { EMPTY_WORK, STUDENT_LEVELS, GRADES, gradeLabel, displayLine } from '../
 // whole section to PUT /api/profile/person/:id/work.
 
 const input = 'mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold disabled:bg-gray-50';
-const caption = 'text-xs font-medium text-gray-500 uppercase tracking-wide';
+const caption = 'text-sm font-medium text-gray-700';
 
 function Tick({ label, checked, onChange, disabled }) {
   return (
@@ -25,7 +25,7 @@ function Tick({ label, checked, onChange, disabled }) {
 
 const codesOf = work => ({ occupation_code: work.occupation_code || '', second_code: work.second_code || '' });
 
-export default function WorkSchoolEditor({ person, disabled = false, onSaved }) {
+export default function WorkSchoolEditor({ person, disabled = false, onSaved, hideTitle = false }) {
   const saved = { ...EMPTY_WORK, ...(person.work || {}) };
   const [form, setForm]     = useState(saved);
   const [second, setSecond] = useState(!!saved.second_title);
@@ -93,8 +93,8 @@ export default function WorkSchoolEditor({ person, disabled = false, onSaved }) 
   return (
     <form onSubmit={save} className="space-y-3" aria-label={`Work and school for ${person.name}`}>
       <div>
-        <h4 className="text-sm font-semibold text-church-navy">Work &amp; School</h4>
-        <p className="text-xs text-gray-400">Type in your own words and pick the closest match. Members see this in the directory.</p>
+        <h4 className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-church-navy'}>Work &amp; School</h4>
+        <p className="text-xs text-gray-500">Type in your own words and pick the closest match. Members see this in the directory.</p>
       </div>
 
       <TitlePicker

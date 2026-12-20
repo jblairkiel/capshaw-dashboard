@@ -57,7 +57,7 @@ export default function TitlePicker({ label, kind = 'occupation', value, onChang
 
   return (
     <label className="block relative">
-      <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">{label}</span>
+      <span className="text-sm font-medium text-gray-700">{label}</span>
       <input
         type="text"
         role="combobox"

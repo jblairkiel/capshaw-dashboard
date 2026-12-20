@@ -4,7 +4,7 @@ import { WORSHIP_ROLES, PREFERENCE_LEVELS } from '../lib/worship';
 // Editor for one person's worship role preferences. Used both on a member's own
 // profile and by admins from the directory, so it takes the person and reports
 // what to save rather than owning the request itself.
-export default function WorshipPreferences({ person, onSave, disabled = false }) {
+export default function WorshipPreferences({ person, onSave, disabled = false, hideTitle = false }) {
   const [preferences, setPreferences] = useState(() => ({ ...(person.worship?.preferences ?? {}) }));
   const [notes,   setNotes]   = useState(person.worship?.notes ?? '');
   const [saving,  setSaving]  = useState(false);
@@ -40,17 +40,24 @@ export default function WorshipPreferences({ person, onSave, disabled = false })
   return (
     <div className="space-y-3">
       <div>
-        <h4 className="text-sm font-semibold text-church-navy">Worship role preferences</h4>
+        <h4 className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-church-navy'}>Worship role preferences</h4>
         <p className="text-xs text-gray-500 mt-0.5">
           Tell whoever builds the schedule which roles suit you. Leave a role blank if you have no preference.
+          Tap a choice again to clear it.
         </p>
       </div>
 
-      <div className="space-y-1.5">
+      <p className="text-xs text-gray-500">
+        {PREFERENCE_LEVELS.map((level, i) => (
+          <span key={level.id}>{i > 0 && ' · '}<strong className="font-medium text-gray-600">{level.label}</strong>: {level.hint.toLowerCase()}</span>
+        ))}
+      </p>
+
+      <div className="divide-y divide-gray-100">
         {WORSHIP_ROLES.map(role => (
-          <div key={role} className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-gray-700 w-40 shrink-0">{role}</span>
-            <div className="flex gap-1" role="group" aria-label={`${role} preference`}>
+          <div key={role} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="text-sm text-gray-700 min-w-0">{role}</span>
+            <div className="flex gap-1 shrink-0" role="group" aria-label={`${role} preference`}>
               {PREFERENCE_LEVELS.map(level => {
                 const active = preferences[role] === level.id;
                 return (
@@ -75,7 +82,7 @@ export default function WorshipPreferences({ person, onSave, disabled = false })
       </div>
 
       <label className="block">
-        <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Scheduling notes</span>
+        <span className="text-sm font-medium text-gray-700">Scheduling notes</span>
         <textarea
           rows={2}
           disabled={disabled}
