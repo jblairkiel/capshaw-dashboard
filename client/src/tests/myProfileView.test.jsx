@@ -46,6 +46,11 @@ function mockApi({ me = {}, routes = {} } = {}) {
 
 const card = name => screen.getByRole('heading', { level: 3, name }).closest('.card');
 
+// Each card is a short list of parts that open one at a time.
+const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const openPart = (scope, title) =>
+  fireEvent.click(scope.getByRole('button', { name: new RegExp(`^${escape(title)}`) }));
+
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -108,6 +113,7 @@ describe('MyProfileView — household cards', () => {
     render(<MyProfileView user={{}} />);
     await screen.findByText('Ray Harris');
     const ray = card('Ray Harris');
+    openPart(within(ray), 'Contact details');
     const save = within(ray).getByRole('button', { name: 'Save details' });
     expect(save).toBeDisabled();
 
@@ -126,6 +132,12 @@ describe('MyProfileView — household cards', () => {
     render(<MyProfileView user={{}} />);
     await screen.findByText('Ray Harris');
     const ray = card('Ray Harris');
+    openPart(within(ray), 'Contact details');
+    // The address on file is one line until Change is pressed.
+    expect(within(ray).getByText('12 Oak St, Harvest, AL 35749')).toBeInTheDocument();
+    expect(within(ray).queryByPlaceholderText('123 Main St')).not.toBeInTheDocument();
+    fireEvent.click(within(ray).getByRole('button', { name: 'Change' }));
+    expect(within(ray).getByText(/changes the address for Ray only/)).toBeInTheDocument();
     const cell = within(ray).getByDisplayValue('(256) 555-0101');
     expect(cell).toHaveAttribute('type', 'tel');
     expect(cell).toHaveAttribute('autocomplete', 'off');
@@ -143,6 +155,7 @@ describe('MyProfileView — household cards', () => {
     await screen.findByText('Sam Harris');
     const sam = card('Sam Harris');
     fireEvent.click(within(sam).getAllByRole('button')[0]);
+    openPart(within(sam), 'Contact details');
     fireEvent.change(within(sam).getByPlaceholderText('(256) 555-0101'), { target: { value: '(256) 555-0199' } });
     fireEvent.click(within(sam).getByRole('button', { name: 'Save details' }));
     expect(await within(sam).findByText('Saved')).toBeInTheDocument();
@@ -155,6 +168,7 @@ describe('MyProfileView — household cards', () => {
     render(<MyProfileView user={{}} />);
     await screen.findByText('Ray Harris');
     const ray = card('Ray Harris');
+    openPart(within(ray), 'Contact details');
     fireEvent.change(within(ray).getByDisplayValue('ray@example.com'), { target: { value: 'jo@example.com' } });
     fireEvent.click(within(ray).getByRole('button', { name: 'Save details' }));
     expect(await within(ray).findByText('Email already used')).toBeInTheDocument();
@@ -166,6 +180,7 @@ describe('MyProfileView — household cards', () => {
     render(<MyProfileView user={{}} />);
     await screen.findByText('Ray Harris');
     const ray = card('Ray Harris');
+    openPart(within(ray), 'Worship role preferences');
     const group = within(ray).getByRole('group', { name: 'Song Leader preference' });
     fireEvent.click(within(group).getByRole('button', { name: /glad to/i }));
     fireEvent.click(within(ray).getByRole('button', { name: /save preferences/i }));
@@ -182,7 +197,10 @@ describe('MyProfileView — household cards', () => {
     expect(screen.queryByText(/men of the congregation can sign up/)).not.toBeInTheDocument();
     expect(screen.queryByText('Add your work and school')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add a family photo' })).not.toBeInTheDocument();
+    openPart(within(card('Ray Harris')), 'Contact details');
     expect(within(card('Ray Harris')).getByLabelText('Gender')).toBeDisabled();
+    // An address on file is shown, with no Change button.
+    expect(within(card('Ray Harris')).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
   });
 });
 
@@ -303,6 +321,7 @@ describe('MyProfileView — the family photo', () => {
     expect(await within(region).findByRole('button', { name: 'Replace family photo' })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/profile/person/1/family-photo', expect.objectContaining({ method: 'PUT' }));
     // Ray's own photo section now offers cropping from the family photo.
+    openPart(within(card('Ray Harris')), 'Photo');
     expect(within(card('Ray Harris')).getByRole('button', { name: 'Crop from family photo' })).toBeInTheDocument();
     undo();
   });
@@ -336,11 +355,14 @@ describe('MyProfileView — what a child may change', () => {
     asChild();
     render(<MyProfileView user={{ role: 'approved' }} />);
     await screen.findByText('Ray Harris');
+    openPart(within(card('Sam Harris')), 'Contact details');
     expect(within(card('Sam Harris')).getByRole('button', { name: 'Save details' })).toBeInTheDocument();
 
     const ray = card('Ray Harris');
-    fireEvent.click(within(ray).getByRole('button', { expanded: false }));
+    fireEvent.click(within(ray).getAllByRole('button', { expanded: false })[0]);
     expect(within(ray).getByText('Contact details')).toBeInTheDocument();
+    openPart(within(ray), 'Contact details');
+    expect(within(ray).getByDisplayValue('Ray Harris')).toBeDisabled();
     expect(within(ray).queryByRole('button', { name: 'Save details' })).not.toBeInTheDocument();
   });
 

@@ -4,10 +4,12 @@ import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhoto, FamilyPhotoEditor } from './PhotoEditor';
 import { telHref, smsHref } from '../lib/phone';
-import { contactInputProps } from '../lib/worship';
 import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import { MoveHouseholdDialog } from './HouseholdMove';
+import ContactFields from './ContactFields';
+import PersonSections from './PersonSections';
+import { photoSummary, workSummary, datesSummary, worshipSummary } from '../lib/personSummaries';
 import FindByWork from './FindByWork';
 import DirectoryGridView from './DirectoryGridView';
 import MemberMap from './MemberMap';
@@ -93,20 +95,10 @@ const PROFILE_API = '/api/profile';
 
 function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
   const isNew = !member?.id;
-  const FIELDS = [
-    { key: 'name',    label: 'Name',         placeholder: 'First Last' },
-    { key: 'address', label: 'Address',       placeholder: '123 Main St' },
-    { key: 'city',    label: 'City',          placeholder: 'Harvest' },
-    { key: 'state',   label: 'State',         placeholder: 'AL' },
-    { key: 'zip',     label: 'Zip',           placeholder: '35749' },
-    { key: 'phone',   label: 'Home Phone',    placeholder: '(256) 555-0100' },
-    { key: 'cell',    label: 'Cell Phone',    placeholder: '(256) 555-0101' },
-    { key: 'email',   label: 'Email',         placeholder: 'name@example.com' },
-    { key: 'notes',   label: 'Notes',         placeholder: '' },
-  ];
+  const FIELDS = ['name', 'cell', 'phone', 'email', 'address', 'city', 'state', 'zip', 'notes'];
   const [form, setForm] = useState(() => {
     const init = {};
-    for (const f of FIELDS) init[f.key] = member?.[f.key] ?? '';
+    for (const k of FIELDS) init[k] = member?.[k] ?? '';
     return init;
   });
   const [saving, setSaving] = useState(false);
@@ -162,50 +154,54 @@ function MemberModal({ member, onSave, onPhotoSaved, onWorkSaved, onClose }) {
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {person && (
-            <div className="pb-4 border-b border-gray-100">
-              <OwnPhotoEditor person={person} canEdit onSaved={p => { setPerson(p); onPhotoSaved?.(p); }} />
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-3">
-            {FIELDS.map(f => (
-              <label key={f.key} className="block">
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">{f.label}</span>
-                <input
-                  {...contactInputProps(f.key)}
-                  className="mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold"
-                  value={form[f.key]}
-                  placeholder={f.placeholder}
-                  onChange={e => setForm(p => ({ ...p, [f.key]: e.target.value }))}
-                />
-              </label>
-            ))}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-3" aria-label="Contact details">
+            {!isNew && <h4 className="text-sm font-semibold text-church-navy">Contact details</h4>}
+            <ContactFields
+              keys={FIELDS}
+              form={form}
+              onChange={(k, v) => setForm(p => ({ ...p, [k]: v }))}
+            />
             {error && <p className="text-sm text-red-600">{error}</p>}
           </form>
 
           {person && (
-            <div className="pt-4 border-t border-gray-100">
-              <WorkSchoolEditor person={person} onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />
-            </div>
-          )}
-
-          {person && (
-            <div className="pt-4 border-t border-gray-100">
-              <BirthdayAnniversaryEditor person={person} onSaved={setPerson} />
-            </div>
-          )}
-
-          {person && (
-            <div className="pt-4 border-t border-gray-100">
-              <WorshipPreferences person={person} onSave={saveWorship} />
+            <div className="space-y-2">
+              <div>
+                <h4 className="text-sm font-semibold text-church-navy">More about {person.name}</h4>
+                <p className="text-xs text-gray-500">Open a part to change it. Each one has its own Save.</p>
+              </div>
+              <PersonSections
+                idPrefix={`member-${person.id}`}
+                parts={[
+                  {
+                    id: 'photo', title: 'Photo', empty: 'No photo yet',
+                    summary: photoSummary(person),
+                    body: <OwnPhotoEditor person={person} canEdit hideTitle onSaved={p => { setPerson(p); onPhotoSaved?.(p); }} />,
+                  },
+                  {
+                    id: 'work', title: 'Work & school',
+                    summary: workSummary(person),
+                    body: <WorkSchoolEditor person={person} hideTitle onSaved={p => { setPerson(p); onWorkSaved?.(p); }} />,
+                  },
+                  {
+                    id: 'dates', title: 'Birthday & anniversary',
+                    summary: datesSummary(person),
+                    body: <BirthdayAnniversaryEditor person={person} hideTitle onSaved={setPerson} />,
+                  },
+                  {
+                    id: 'serving', title: 'Worship role preferences',
+                    summary: worshipSummary(person),
+                    body: <WorshipPreferences person={person} hideTitle onSave={saveWorship} />,
+                  },
+                ]}
+              />
             </div>
           )}
         </div>
         <div className="px-5 py-4 border-t border-gray-100 flex justify-end gap-2">
           <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-gray-600 hover:bg-gray-50 border border-gray-200">Cancel</button>
-          <button onClick={handleSubmit} disabled={saving} className="btn-primary text-sm">{saving ? 'Saving…' : 'Save'}</button>
+          <button onClick={handleSubmit} disabled={saving} className="btn-primary text-sm">{saving ? 'Saving…' : isNew ? 'Save' : 'Save contact details'}</button>
         </div>
       </div>
     </div>

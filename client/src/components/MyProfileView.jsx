@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DIRECTORY_FIELDS, PREFERENCE_LEVELS, contactInputProps } from '../lib/worship';
+import { DIRECTORY_FIELDS } from '../lib/worship';
 import WorshipPreferences from './WorshipPreferences';
 import PersonPhoto from './PersonPhoto';
 import { OwnPhotoEditor, FamilyPhotoEditor } from './PhotoEditor';
@@ -9,6 +9,9 @@ import WorkSchoolEditor from './WorkSchoolEditor';
 import BirthdayAnniversaryEditor from './BirthdayAnniversaryEditor';
 import { HouseholdAddressCard } from './HouseholdMove';
 import { displayLine, hasWork } from '../lib/work';
+import ContactFields from './ContactFields';
+import PersonSections from './PersonSections';
+import { contactSummary, photoSummary, workSummary, datesSummary, worshipSummary } from '../lib/personSummaries';
 
 const API = '/api/profile';
 
@@ -21,15 +24,17 @@ async function send(url, options) {
 
 // ─── Contact details ──────────────────────────────────────────────────────────
 
+const CONTACT_KEYS = DIRECTORY_FIELDS.map(f => f.key);
+
 function ContactForm({ person, onSaved, disabled }) {
   const [form, setForm] = useState(() =>
-    Object.fromEntries(DIRECTORY_FIELDS.map(f => [f.key, person[f.key] ?? '']))
+    Object.fromEntries(CONTACT_KEYS.map(k => [k, person[k] ?? '']))
   );
   const [saving, setSaving] = useState(false);
   const [error,  setError]  = useState('');
   const [saved,  setSaved]  = useState(false);
 
-  const dirty = DIRECTORY_FIELDS.some(f => (form[f.key] ?? '') !== (person[f.key] ?? ''));
+  const dirty = CONTACT_KEYS.some(k => (form[k] ?? '') !== (person[k] ?? ''));
 
   async function save(e) {
     e.preventDefault();
@@ -50,40 +55,17 @@ function ContactForm({ person, onSaved, disabled }) {
   }
 
   return (
-    <form onSubmit={save} className="space-y-3">
-      <h4 className="text-sm font-semibold text-church-navy">Contact details</h4>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {DIRECTORY_FIELDS.map(f => (
-          <label key={f.key} className={f.key === 'notes' ? 'block sm:col-span-2' : 'block'}>
-            <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">{f.label}</span>
-            {f.type === 'select' ? (
-              <select
-                disabled={disabled}
-                value={form[f.key]}
-                aria-label={f.label}
-                onChange={e => { setForm(p => ({ ...p, [f.key]: e.target.value })); setSaved(false); }}
-                className="mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-church-gold disabled:bg-gray-50 disabled:text-gray-500"
-              >
-                {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            ) : (
-              <input
-                {...contactInputProps(f.key, { ownAddress: true })}
-                disabled={disabled}
-                value={form[f.key]}
-                placeholder={f.placeholder}
-                onChange={e => { setForm(p => ({ ...p, [f.key]: e.target.value })); setSaved(false); }}
-                className="mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold disabled:bg-gray-50 disabled:text-gray-500"
-              />
-            )}
-            {f.key === 'gender' && !disabled && (
-              <span className="block text-xs text-gray-400 mt-1">
-                The men of the congregation can sign up for worship jobs on the Serving Schedule.
-              </span>
-            )}
-          </label>
-        ))}
-      </div>
+    <form onSubmit={save} className="space-y-4" aria-label={`Contact details for ${person.name}`}>
+      <ContactFields
+        keys={CONTACT_KEYS}
+        form={form}
+        onChange={(k, v) => { setForm(p => ({ ...p, [k]: v })); setSaved(false); }}
+        disabled={disabled}
+        ownAddress
+        collapseAddress
+        genderHint
+        who={person.name}
+      />
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -100,16 +82,21 @@ function ContactForm({ person, onSaved, disabled }) {
 }
 
 // ─── One household member ─────────────────────────────────────────────────────
+//
+// A card with the person's name that opens to a short list of parts (contact,
+// photo, work and school, dates, serving), each one line until it is opened.
 
 function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
   const [open, setOpen] = useState(defaultOpen);
 
-  const chosen = Object.entries(person.worship?.preferences ?? {});
-  const summary = chosen.length
-    ? chosen
-        .map(([role, level]) => `${role} (${PREFERENCE_LEVELS.find(l => l.id === level)?.label ?? level})`)
-        .join(' · ')
-    : 'No worship preferences set';
+  const saveWorship = async body => {
+    const json = await send(`${API}/person/${person.id}/worship`, {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(body),
+    });
+    onSaved(json.person);
+  };
 
   return (
     <div className="card">
@@ -126,7 +113,7 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
               {isSelf && <span className="text-xs px-2 py-0.5 rounded-full bg-church-gold/20 text-church-navy">You</span>}
             </div>
             {hasWork(person.work) && <p className="text-xs text-gray-600 mt-0.5 truncate">{displayLine(person.work)}</p>}
-            <p className="text-xs text-gray-500 mt-0.5 truncate">{summary}</p>
+            {!open && <p className="text-xs text-gray-500 mt-0.5 truncate">{worshipSummary(person)}</p>}
           </div>
         </div>
         <svg
@@ -138,29 +125,37 @@ function PersonCard({ person, isSelf, canEdit, onSaved, defaultOpen }) {
       </button>
 
       {open && (
-        <div className="mt-4 pt-4 border-t border-gray-100 space-y-6">
-          <OwnPhotoEditor person={person} canEdit={canEdit} onSaved={onSaved} />
-          <ContactForm person={person} disabled={!canEdit} onSaved={onSaved} />
-          <div className="pt-4 border-t border-gray-100">
-            <WorkSchoolEditor person={person} disabled={!canEdit} onSaved={onSaved} />
-          </div>
-          <div className="pt-4 border-t border-gray-100">
-            <BirthdayAnniversaryEditor person={person} disabled={!canEdit} onSaved={onSaved} />
-          </div>
-          <div className="pt-4 border-t border-gray-100">
-            <WorshipPreferences
-              person={person}
-              disabled={!canEdit}
-              onSave={async body => {
-                const json = await send(`${API}/person/${person.id}/worship`, {
-                  method:  'PUT',
-                  headers: { 'Content-Type': 'application/json' },
-                  body:    JSON.stringify(body),
-                });
-                onSaved(json.person);
-              }}
-            />
-          </div>
+        <div className="mt-4">
+          <PersonSections
+            idPrefix={`person-${person.id}`}
+            parts={[
+              {
+                id: 'contact', title: 'Contact details', empty: 'No phone or email yet',
+                summary: contactSummary(person),
+                body: <ContactForm person={person} disabled={!canEdit} onSaved={onSaved} />,
+              },
+              {
+                id: 'photo', title: 'Photo', empty: 'No photo yet',
+                summary: photoSummary(person),
+                body: <OwnPhotoEditor person={person} canEdit={canEdit} onSaved={onSaved} hideTitle />,
+              },
+              {
+                id: 'work', title: 'Work & school',
+                summary: workSummary(person),
+                body: <WorkSchoolEditor person={person} disabled={!canEdit} onSaved={onSaved} hideTitle />,
+              },
+              {
+                id: 'dates', title: 'Birthday & anniversary',
+                summary: datesSummary(person),
+                body: <BirthdayAnniversaryEditor person={person} disabled={!canEdit} onSaved={onSaved} hideTitle />,
+              },
+              {
+                id: 'serving', title: 'Worship role preferences',
+                summary: worshipSummary(person),
+                body: <WorshipPreferences person={person} disabled={!canEdit} onSave={saveWorship} hideTitle />,
+              },
+            ]}
+          />
         </div>
       )}
     </div>
@@ -245,9 +240,8 @@ function DirectoryToPhone({ canExport }) {
     <div className="card" role="region" aria-label="The directory on your phone">
       <h3 className="font-semibold text-church-navy text-sm">The church directory on your phone</h3>
       <p className="text-xs text-gray-500 mt-1">
-        Adds everybody in the member directory to your phone&apos;s contacts — names, phone numbers,
-        email and addresses, with each person&apos;s photo (or their family photo) where there is one — each marked
-        &ldquo;Capshaw Church of Christ&rdquo; so you can find them together.
+        Adds everyone in the member directory to your phone&apos;s contacts, with their photos,
+        each marked &ldquo;Capshaw Church of Christ&rdquo;.
       </p>
       <a href={DIRECTORY_VCF} className="btn-primary inline-flex items-center gap-2 text-sm mt-3">
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -255,11 +249,15 @@ function DirectoryToPhone({ canExport }) {
         </svg>
         Add the directory to my phone
       </a>
-      <ul className="text-xs text-gray-500 mt-3 space-y-1 list-disc pl-4">
-        <li><strong>iPhone:</strong> tap the button in Safari, then <em>Add All Contacts</em>.</li>
-        <li><strong>Android:</strong> tap the button, open the downloaded file, and choose Contacts to import it.</li>
-        <li>Doing it again later adds everybody a second time; your Contacts app can merge the duplicates (iPhone: <em>Duplicates Found</em>; Android: <em>Merge duplicates</em>).</li>
-      </ul>
+      <details className="mt-3 text-xs text-gray-500">
+        <summary className="cursor-pointer font-medium text-church-navy">How it works on iPhone and Android</summary>
+        <ul className="mt-2 space-y-1 list-disc pl-4">
+          <li><strong>iPhone:</strong> tap the button in Safari, then <em>Add All Contacts</em>.</li>
+          <li><strong>Android:</strong> tap the button, open the downloaded file, and choose Contacts to import it.</li>
+          <li>Names, phone numbers, email and addresses come with each person&apos;s photo (or their family photo) where there is one.</li>
+          <li>Doing it again later adds everybody a second time; your Contacts app can merge the duplicates (iPhone: <em>Duplicates Found</em>; Android: <em>Merge duplicates</em>).</li>
+        </ul>
+      </details>
       <p className="text-xs text-gray-400 mt-2">
         Please keep these to yourself — they are our church family&apos;s details, shared so we can reach one another.
       </p>
@@ -283,7 +281,7 @@ function WorkNudge({ household }) {
       <div className="flex-1 text-sm text-church-navy">
         <p className="font-medium">Add your work and school</p>
         <p className="text-xs text-gray-600 mt-0.5">
-          Open your card below and fill in Work &amp; School, so others can find people in their field
+          Open Work &amp; school on your card below, so others can find people in their field
           from the Member Directory. It takes a minute.
         </p>
       </div>

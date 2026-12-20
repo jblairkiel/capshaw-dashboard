@@ -12,6 +12,14 @@ it was called My Household & Preferences) is one page in four parts: Your
 details, Household, Notifications and Display. It shows the person's directory entry, everyone else at
 the same address, and each person's worship role preferences.
 
+Each person's card is a short list of parts — Contact details, Photo, Work &
+school, Birthday & anniversary and Worship role preferences — each one line
+saying what is filled in, which opens to its own form with its own Save. A
+part's form is kept while it is closed, so closing one loses nothing typed.
+An address already on file shows as one line with **Change**; that changes
+the one person only, while **Move household** moves everyone. The Edit Member
+box in the Member Directory uses the same parts under the contact boxes.
+
 **Who may edit what**
 
 | | Own entry | Own household | Anyone |

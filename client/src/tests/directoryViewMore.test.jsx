@@ -139,14 +139,26 @@ describe('DirectoryView — the Edit Member box', () => {
     render(<DirectoryView canEdit />);
     await screen.findByText('Harris Family');
     fireEvent.click(screen.getAllByTitle('Edit')[0]);
-    await screen.findByRole('group', { name: 'Photo of Ray Harris' });
+    await screen.findByRole('button', { name: /^Photo/ });
     return fetchMock;
   }
+  const openPart = title => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${title}`) }));
 
-  test('shows the photo, work and worship sections for an existing member', async () => {
+  test('shows the photo, work, dates and worship parts for an existing member, each closed', async () => {
     await openEdit();
+    for (const title of ['Photo', 'Work & school', 'Birthday & anniversary', 'Worship role preferences']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${title}`) })).toHaveAttribute('aria-expanded', 'false');
+    }
+    expect(screen.queryByRole('form', { name: 'Work and school for Ray Harris' })).not.toBeInTheDocument();
+
+    openPart('Photo');
+    expect(screen.getByRole('group', { name: 'Photo of Ray Harris' })).toBeInTheDocument();
+    openPart('Work & school');
     expect(screen.getByRole('form', { name: 'Work and school for Ray Harris' })).toBeInTheDocument();
+    openPart('Worship role preferences');
     expect(screen.getByRole('button', { name: /save preferences/i })).toBeInTheDocument();
+    // The contact boxes save with the button at the bottom, which says so.
+    expect(screen.getByRole('button', { name: 'Save contact details' })).toBeInTheDocument();
   });
 
   test('a new member has none of those until saved', async () => {
@@ -155,7 +167,8 @@ describe('DirectoryView — the Edit Member box', () => {
     await screen.findByText('Harris Family');
     fireEvent.click(screen.getByRole('button', { name: /Add Member/ }));
     expect(await screen.findByText('Add Member', { selector: 'h3' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: /Photo of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Photo/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
   test('the profile not loading leaves just the contact form', async () => {
@@ -165,13 +178,14 @@ describe('DirectoryView — the Edit Member box', () => {
     fireEvent.click(screen.getAllByTitle('Edit')[0]);
     expect(await screen.findByText('Edit Member', { selector: 'h3' })).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/profile/person/1', expect.anything()));
-    expect(screen.queryByRole('group', { name: /Photo of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Photo/ })).not.toBeInTheDocument();
   });
 
   test('saving worship preferences goes to the worship endpoint', async () => {
     const fetchMock = await openEdit({
       'PUT /api/profile/person/1/worship': { success: true, person: { ...PROFILE, worship: { preferences: { Usher: 'willing' }, notes: '' } } },
     });
+    openPart('Worship role preferences');
     const group = screen.getByRole('group', { name: 'Usher preference' });
     fireEvent.click(within(group).getByRole('button', { name: /willing/i }));
     fireEvent.click(screen.getByRole('button', { name: /save preferences/i }));
@@ -182,6 +196,7 @@ describe('DirectoryView — the Edit Member box', () => {
 
   test('a refused worship save is reported', async () => {
     await openEdit({ 'PUT /api/profile/person/1/worship': { success: false } });
+    openPart('Worship role preferences');
     const group = screen.getByRole('group', { name: 'Usher preference' });
     fireEvent.click(within(group).getByRole('button', { name: /willing/i }));
     fireEvent.click(screen.getByRole('button', { name: /save preferences/i }));
@@ -197,6 +212,7 @@ describe('DirectoryView — the Edit Member box', () => {
       },
       'GET /api/work/directory': () => ({ success: true, filled: 1, total: 4, lines }),
     });
+    openPart('Work & school');
     fireEvent.change(screen.getByPlaceholderText(/e.g. Registered Nurse/), { target: { value: 'Electrician' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save work & school' }));
     await waitFor(() => expect(fetchMock.mock.calls.filter(([u]) => u === '/api/work/directory')).toHaveLength(2));
@@ -210,6 +226,7 @@ describe('DirectoryView — the Edit Member box', () => {
     });
     const undo = stubPhotoResizing();
     const file = new File(['x'], 'ray.jpg', { type: 'image/jpeg' });
+    openPart('Photo');
     fireEvent.change(screen.getByLabelText('Add a photo of Ray'), { target: { files: [file] } });
     await uploadFromResizer();
     expect(await screen.findByRole('button', { name: 'Remove photo' })).toBeInTheDocument();
@@ -221,7 +238,7 @@ describe('DirectoryView — the Edit Member box', () => {
 
   test('a save with no reason from the server still says it failed', async () => {
     await openEdit({ 'PATCH /api/profile/person/1': { success: false } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact details' }));
     expect(await screen.findByText('Save failed')).toBeInTheDocument();
   });
 

@@ -12,7 +12,7 @@ import { EMPTY_DATES, YEAR_NOTE, MONTH_NAMES, daysInMonth, datesToForm, formToDa
 // here saves it for both of them (server/lib/spouses.js).
 
 const input = 'mt-1 block w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-church-gold disabled:bg-gray-50';
-const caption = 'text-xs font-medium text-gray-500 uppercase tracking-wide';
+const caption = 'text-sm font-medium text-gray-700';
 
 function DateRow({ kind, label, form, set, disabled, who }) {
   const month = form[`${kind}_month`];
@@ -78,7 +78,7 @@ function SpouseRow({ person, options, spouseId, setSpouseId, disabled }) {
   );
 }
 
-export default function BirthdayAnniversaryEditor({ person, disabled = false, onSaved }) {
+export default function BirthdayAnniversaryEditor({ person, disabled = false, onSaved, hideTitle = false }) {
   const saved = datesToForm(person.dates || EMPTY_DATES);
   const options = Array.isArray(person.spouse_options) ? person.spouse_options : null;
   const savedSpouse = person.spouse ? String(person.spouse.id) : '';
@@ -149,8 +149,8 @@ export default function BirthdayAnniversaryEditor({ person, disabled = false, on
   return (
     <form onSubmit={save} className="space-y-3" aria-label={`Birthday and anniversary for ${person.name}`}>
       <div>
-        <h4 className="text-sm font-semibold text-church-navy">Birthday &amp; Anniversary</h4>
-        <p className="text-xs text-gray-400">Members see the month and day on Birthdays &amp; Anniversaries.</p>
+        <h4 className={hideTitle ? 'sr-only' : 'text-sm font-semibold text-church-navy'}>Birthday &amp; Anniversary</h4>
+        <p className="text-xs text-gray-500">Members see the month and day on Birthdays &amp; Anniversaries.</p>
       </div>
 
       <DateRow kind="birth" label="Birthday" form={form} set={set} disabled={disabled} who={person.name} />

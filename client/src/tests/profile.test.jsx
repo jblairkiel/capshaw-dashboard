@@ -48,6 +48,7 @@ describe('MyProfileView', () => {
 
   test('your own contact details are editable', async () => {
     render(<MyProfileView user={{}} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Contact details/ }));
     const cell = await screen.findByDisplayValue('(256) 555-0101');
     expect(cell).not.toBeDisabled();
   });
@@ -55,6 +56,7 @@ describe('MyProfileView', () => {
   test('saving details PATCHes the profile endpoint', async () => {
     const fetchMock = mockProfile();
     render(<MyProfileView user={{}} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Contact details/ }));
     const cell = await screen.findByDisplayValue('(256) 555-0101');
 
     fireEvent.change(cell, { target: { value: '(256) 555-0142' } });
@@ -79,6 +81,8 @@ describe('MyProfileView', () => {
     mockProfile({ canEdit: false });
     render(<MyProfileView user={{}} />);
     expect(await screen.findByText(/read-only for now/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Contact details/ }));
+    expect(screen.getByDisplayValue('(256) 555-0101')).toBeDisabled();
     expect(screen.queryByRole('button', { name: /save details/i })).not.toBeInTheDocument();
   });
 

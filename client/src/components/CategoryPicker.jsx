@@ -60,7 +60,7 @@ export default function CategoryPicker({ label = 'Category', code = '', value = 
   return (
     <div className="space-y-2">
       <label className="block">
-        <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">{label}</span>
+        <span className="text-sm font-medium text-gray-700">{label}</span>
         <select className={input} value={adding ? NEW : value} disabled={disabled}
           onChange={e => pickOption(e.target.value)}>
           <option value="">{auto ? `Automatic: ${auto.name}` : 'No category'}</option>
@@ -80,7 +80,7 @@ export default function CategoryPicker({ label = 'Category', code = '', value = 
         <div className="rounded-lg border border-gray-100 bg-gray-50 p-2 space-y-2">
           <div className="flex items-end gap-2">
             <label className="block flex-1">
-              <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">New category</span>
+              <span className="text-sm font-medium text-gray-700">New category</span>
               <input type="text" className={input} value={name} maxLength={40} autoFocus
                 placeholder="e.g. Homeschool Co-op"
                 onChange={e => { setName(e.target.value); setSimilar(null); }}
