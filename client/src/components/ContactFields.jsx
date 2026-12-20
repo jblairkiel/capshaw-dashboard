@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useId } from 'react';
 import { contactInputProps, GENDER_OPTIONS } from '../lib/worship';
 
 // The contact boxes for one person, in small groups instead of one long
@@ -68,6 +68,7 @@ export default function ContactFields({
   const has = k => keys.includes(k);
   const line = oneLine(form);
   const [showAddress, setShowAddress] = useState(() => !collapseAddress || !line);
+  const notesHint = useId();
   const box = (k, className) => (
     <Box k={k} value={form[k]} onChange={onChange} disabled={disabled} ownAddress={ownAddress} className={className} />
   );
@@ -146,19 +147,22 @@ export default function ContactFields({
             </label>
           )}
           {has('notes') && (
-            <label className="block">
-              <span className={caption}>{LABELS.notes}</span>
-              <textarea
-                rows={2}
-                disabled={disabled}
-                value={form.notes ?? ''}
-                onChange={e => onChange('notes', e.target.value)}
-                className={input}
-              />
-              <span className="block text-xs text-gray-500 mt-1">
+            <div>
+              <label className="block">
+                <span className={caption}>{LABELS.notes}</span>
+                <textarea
+                  rows={2}
+                  disabled={disabled}
+                  value={form.notes ?? ''}
+                  aria-describedby={notesHint}
+                  onChange={e => onChange('notes', e.target.value)}
+                  className={input}
+                />
+              </label>
+              <p id={notesHint} className="text-xs text-gray-500 mt-1">
                 Only the people who look after the directory see this.
-              </span>
-            </label>
+              </p>
+            </div>
           )}
         </fieldset>
       )}
