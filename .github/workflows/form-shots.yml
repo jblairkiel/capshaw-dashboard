@@ -1,0 +1,57 @@
+# Short-lived: before-and-after screenshots of the Settings page and the Edit
+# Member box for the simpler-profile-forms pull request, from sample data only.
+# Delete this branch once the pull request is settled.
+name: Form screenshots
+on:
+  push:
+    branches: [form-screenshots]
+  workflow_dispatch:
+permissions:
+  contents: write   # commits the pictures back to this short-lived branch
+jobs:
+  shots:
+    runs-on: ubuntu-24.04   # Playwright 1.56 has no browsers for 26.04
+    timeout-minutes: 30
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - which: before
+            ref: main
+          - which: after
+            ref: simpler-profile-forms
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: shots
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+        working-directory: site
+      - run: npm ci
+        working-directory: site/client
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: site/tools/guides
+      - run: pip install -r site/tools/guides/requirements.txt || pip install Pillow
+      - run: mkdir -p site/tools/guides/form-shots && cp shots/form-shots/*.js site/tools/guides/form-shots/
+      - run: node site/tools/guides/form-shots/run.js
+      - name: Commit the pictures to this branch
+        if: always()
+        working-directory: shots
+        run: |
+          rm -rf "pictures/${{ matrix.which }}" && mkdir -p "pictures/${{ matrix.which }}"
+          cp -r ../site/tools/guides/output/form-shots/. "pictures/${{ matrix.which }}/" || true
+          cp ../site/tools/guides/work/form-shots/*.log "pictures/${{ matrix.which }}/" 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f pictures
+          git commit -m "Form screenshots (${{ matrix.which }}) from run ${{ github.run_id }} [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
