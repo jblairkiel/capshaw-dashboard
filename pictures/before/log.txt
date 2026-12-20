@@ -1,0 +1,8 @@
+ok   phone-1-settings.png
+ok   phone-1-settings-full.png
+ok   phone-4-edit-member.png
+ok   phone-4b-edit-member-scrolled.png
+ok   desktop-1-settings.png
+ok   desktop-1-settings-full.png
+ok   desktop-4-edit-member.png
+ok   desktop-4b-edit-member-scrolled.png
