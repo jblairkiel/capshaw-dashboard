@@ -18,7 +18,7 @@
     "test:client:coverage": "cd client && npm run test:coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.133.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "better-sqlite3": "^13.2.0",
     "concurrently": "^10.1.0",
     "cors": "^2.8.5",
