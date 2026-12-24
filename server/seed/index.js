@@ -137,6 +137,20 @@ function makeRandom(seed) {
   return random;
 }
 
+// A key for a table whose key column is UNIQUE, made from a prefix and a
+// random four-digit number, and not one the table already has. A second batch
+// can roll the same number as the first; taking whatever comes out would fail
+// the whole batch on the UNIQUE constraint, and the earlier sample rows are
+// still there, so the table itself is the thing to check.
+function unusedKey(db, random, table, prefix) {
+  const taken = db.prepare(`SELECT 1 FROM "${table}" WHERE key = ?`);
+  for (let tries = 0; tries < 100; tries++) {
+    const key = `${prefix}-${random.int(1000, 9999)}`;
+    if (!taken.get(key)) return key;
+  }
+  throw new Error(`No free ${prefix} key left in ${table}`);
+}
+
 const pad = n => String(n).padStart(2, '0');
 const asShortDate = d => `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${String(d.getFullYear()).slice(2)}`;
 const asIsoDate   = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -202,7 +216,7 @@ function generate({ generators = [], scale = 1, note = '', by = '' } = {}) {
     // the serving schedule needs people to put in it.
     for (const generator of chosen) {
       const before = countFor(batch);
-      generator.generate({ insert, random, scale: size, db, helpers: { asShortDate, asIsoDate } });
+      generator.generate({ insert, random, scale: size, db, helpers: { asShortDate, asIsoDate, unusedKey: (table, prefix) => unusedKey(db, random, table, prefix) } });
       made[generator.id] = countFor(batch) - before;
     }
     return made;
@@ -318,6 +332,7 @@ module.exports = {
   catalogue,
   schemaTables,
   makeRandom,
+  unusedKey,
   asShortDate,
   asIsoDate,
 };

@@ -52,7 +52,7 @@ module.exports = {
     if (!people.length) return;
 
     for (const [name, meets, location] of GROUPS.slice(0, Math.min(GROUPS.length, 1 + scale))) {
-      const key = `sample-group-${random.int(1000, 9999)}`;
+      const key = helpers.unusedKey('church_groups', 'sample-group');
       const groupId = insert('church_groups', {
         key,
         name,
