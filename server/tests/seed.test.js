@@ -53,6 +53,16 @@ describe('making sample data', () => {
     expect(batch.tables.length).toBeGreaterThan(10);
   });
 
+  // Group keys are UNIQUE and end in a random number, so a later batch can roll
+  // one an earlier batch already used. It has to take another, not fail.
+  test('a sample group key is never one the table already has', () => {
+    db.prepare("INSERT INTO mail_groups (key, name, description, sort_order) VALUES ('sample-test-1234', 'Taken', '', 0)").run();
+    const rolls = [1234, 1234, 5678];
+    const random = { int: () => rolls.shift() };
+    expect(seed.unusedKey(db, random, 'mail_groups', 'sample-test')).toBe('sample-test-5678');
+    db.prepare("DELETE FROM mail_groups WHERE key = 'sample-test-1234'").run();
+  });
+
   // Weekly things are unique per week (bulletin_issues.sunday,
   // song_of_week.week_start). A second batch used to collide with the first on
   // those weeks and, since a batch is one transaction, fail as a whole.

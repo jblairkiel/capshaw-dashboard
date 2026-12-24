@@ -12,7 +12,7 @@ module.exports = {
   describe: 'Sample distribution groups with members drawn from the directory.',
   tables: ['mail_groups', 'mail_group_members'],
 
-  generate({ insert, random, scale, db }) {
+  generate({ insert, random, scale, db, helpers }) {
     const people = db.prepare('SELECT id, name, email FROM directory ORDER BY id DESC LIMIT 40').all();
 
     const groups = [
@@ -22,7 +22,7 @@ module.exports = {
 
     for (const [key, name, description] of groups.slice(0, 1 + scale)) {
       const id = insert('mail_groups', {
-        key: `${key}-${random.int(1000, 9999)}`, name, description, sort_order: 100,
+        key: helpers.unusedKey('mail_groups', key), name, description, sort_order: 100,
       }, name);
 
       for (const member of random.some(people, Math.min(people.length, random.int(2, 5)))) {
