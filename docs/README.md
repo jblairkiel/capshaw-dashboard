@@ -15,6 +15,7 @@ portal works, why it was built that way, and how to run and deploy it.
 | [Communication](communication.md) | Comments, notifications, email, the weekly newsletter, livestreams, bug reports |
 | [Workflows](workflows.md) | The workflow engine, guest follow-ups, adding a workflow |
 | [Scraper](scraper.md) | What comes from the church website, family photos, diagnosing an empty section |
+| [Guest WiFi](guest-wifi.md) | The Capshaw_Members welcome page and how it lets a guest's device on |
 | [Deployment](deployment.md) | Docker, how CI builds and deploys, rollbacks, the older PM2 setup |
 
 Scripts that have their own notes:
