@@ -148,6 +148,7 @@ The full tree, file by file, is in [Development](docs/development.md#project-str
 | [Communication](docs/communication.md) | Comments, notifications, email, the weekly newsletter, livestreams, bug reports |
 | [Workflows](docs/workflows.md) | The workflow engine, guest follow-ups, adding a workflow |
 | [Scraper](docs/scraper.md) | What comes from the church website, family photos, diagnosing an empty section |
+| [Guest WiFi](docs/guest-wifi.md) | The Capshaw WiFi welcome page and how it lets a guest's device on |
 | [Deployment](docs/deployment.md) | Docker, how CI builds and deploys, rollbacks, the older PM2 setup |
 
 ## Contributing

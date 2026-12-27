@@ -225,6 +225,8 @@ capshaw-dashboard/
 | `PUSH_TEST_MODE` | No | `on` by default: only admins get phone notifications. Set `off` to send to every member who turned them on |
 | `YOUTUBE_CHANNEL` | No | Channel handle for the Livestreams tab (default `@CapshawChurch`) |
 | `YOUTUBE_CHANNEL_ID` | No | Skips the handle lookup by giving the `UC…` channel id outright |
+| `UNIFI_API_BASE` / `UNIFI_API_KEY` | For guest WiFi | Where to reach the UniFi Network Integration API and the key for it. Without both, the Capshaw WiFi page says sign-in is not switched on. See [Guest WiFi](guest-wifi.md) |
+| `UNIFI_SITE_ID` / `UNIFI_GUEST_MINUTES` | No | The UniFi site (found automatically when there is one) and how long a guest stays on (UniFi's default otherwise) |
 | `NODE_ENV` | Production only | Set to `production` to serve the React build |
 | `PORT` | No | API port (default `3001`) |
 | `SESSION_SECRET` | **Yes in production** | Signs the session cookie. The app refuses to start in production without it rather than using the development fallback |

@@ -53,6 +53,7 @@ const rotationRoutes             = require('./routes/rotations');
 const myWeekRoutes               = require('./routes/myWeek');
 const memoryVerseRoutes          = require('./routes/memoryVerses');
 const householdAddressRoutes     = require('./routes/householdAddress');
+const { createGuestWifiRouter }  = require('./routes/guestWifi');
 const paths                      = require('./lib/paths');
 const { requireSiteAuth, limitPending } = require('./middleware/auth');
 const { emptyBody } = require('./middleware/emptyBody');
@@ -236,6 +237,11 @@ function createApp() {
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
+
+  // The Capshaw WiFi welcome page that UniFi sends guests to before they are
+  // online (routes/guestWifi.js). Outside /api on purpose: a guest has no
+  // portal account, and the page is plain HTML rather than the React app.
+  app.use('/guest', createGuestWifiRouter({ allowedOrigins }));
 
   // Serve React build in production
   if (isProd) {
