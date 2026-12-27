@@ -195,6 +195,18 @@ describe('queuing from the bell', () => {
 
 describe('sending', () => {
   beforeEach(() => switchOn());
+  // These tests queue through notifications.notify, which stamps "now" from
+  // the wall clock, and a run during church quiet hours (CI in the evening)
+  // held every push until morning. Pin the clock to a weekday morning; only
+  // Date is faked, so promises and timers behave as usual.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: MORNING,
+      doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout',
+        'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance'],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
 
   test('a due push goes to every device of its member, with the title and page only', async () => {
     push.addDevice(ADA.id, { endpoint: APPLE, keys: KEYS });

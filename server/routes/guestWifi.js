@@ -16,7 +16,7 @@
 const express = require('express');
 const { authorizeGuest, normaliseMac, GuestWifiError } = require('../lib/guestWifi');
 const { requireTrustedOrigin } = require('../middleware/csrf');
-const { rateLimit } = require('../middleware/rateLimit');
+const rateLimit = require('express-rate-limit');
 
 const NETWORK_NAME = 'Capshaw WiFi';
 
@@ -107,8 +107,14 @@ function createGuestWifiRouter({ allowedOrigins }) {
   // ceiling for the whole building, not per person: high enough for a full
   // Sunday, low enough to stop a loop hammering the console.
   const connectLimit = rateLimit({
-    max: 300,
-    message: 'Too many tries. Please wait a few minutes and try again.',
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => send(res, 429, welcomePage({
+      mac: '',
+      error: 'Too many tries just now. Please wait a few minutes and try again.',
+    })),
   });
 
   const showWelcome = (req, res) => {
