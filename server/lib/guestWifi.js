@@ -1,7 +1,7 @@
-// ─── Letting a guest onto Capshaw WiFi ────────────────────────────────────────
+// ─── Letting a guest onto Capshaw_Members ─────────────────────────────────────
 //
 // The guest network uses UniFi's "External Portal Server" sign-in: a phone that
-// joins Capshaw WiFi is sent to this site's welcome page (routes/guestWifi.js)
+// joins Capshaw_Members is sent to this site's welcome page (routes/guestWifi.js)
 // with its own MAC address in the `id` query parameter. When the guest taps
 // Connect, this module asks the UniFi Network Integration API to let that one
 // device on:
@@ -27,6 +27,9 @@
 
 const MAC_RE = /^[0-9a-f]{2}([:-]?[0-9a-f]{2}){5}$/i;
 const REQUEST_TIMEOUT_MS = 10000;
+// How long a guest stays on before the welcome page asks again: 60 days, so
+// a regular sees it about every two months. UNIFI_GUEST_MINUTES overrides it.
+const DEFAULT_GUEST_MINUTES = 60 * 24 * 60;
 
 class GuestWifiError extends Error {
   constructor(message, { status, code } = {}) {
@@ -46,7 +49,7 @@ function config(env = process.env) {
     base,
     apiKey,
     siteId,
-    minutes: Number.isInteger(minutes) && minutes >= 1 && minutes <= 1000000 ? minutes : null,
+    minutes: Number.isInteger(minutes) && minutes >= 1 && minutes <= 1000000 ? minutes : DEFAULT_GUEST_MINUTES,
     configured: Boolean(base && apiKey),
   };
 }
@@ -121,10 +124,9 @@ async function authorizeGuest(macInput, { env = process.env, fetchImpl = globalT
     throw new GuestWifiError('That device is not connected to the network', { code: 'no_client' });
   }
 
-  const action = { action: 'AUTHORIZE_GUEST_ACCESS' };
-  if (cfg.minutes) action.timeLimitMinutes = cfg.minutes;
+  const action = { action: 'AUTHORIZE_GUEST_ACCESS', timeLimitMinutes: cfg.minutes };
   await call(cfg, 'POST', `/v1/sites/${encodeURIComponent(siteId)}/clients/${encodeURIComponent(client.id)}/actions`, action, fetchImpl);
   return { mac, clientId: client.id };
 }
 
-module.exports = { authorizeGuest, normaliseMac, config, GuestWifiError };
+module.exports = { authorizeGuest, normaliseMac, config, GuestWifiError, DEFAULT_GUEST_MINUTES };

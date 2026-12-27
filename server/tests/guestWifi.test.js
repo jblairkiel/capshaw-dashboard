@@ -1,4 +1,4 @@
-// The Capshaw WiFi welcome page (routes/guestWifi.js) and the call that lets a
+// The Capshaw_Members welcome page (routes/guestWifi.js) and the call that lets a
 // guest's device on (lib/guestWifi.js). UniFi itself is never reached: fetch
 // is replaced with a stand-in that answers like the Integration API.
 jest.mock('../db', () => require('./helpers/memoryDb').createMemoryDb());
@@ -54,16 +54,17 @@ function fakeUnifi({ clients = [{ id: 'client-9', macAddress: 'aa:bb:cc:dd:ee:ff
 }
 
 describe('the welcome page', () => {
-  test('shows the Philippians 4:8 line and Capshaw WiFi to anyone, signed in or not', async () => {
+  test('shows the Philippians 4:8 line and the network joined to anyone, signed in or not', async () => {
     const app = buildApp();
-    const res = await request(app).get('/guest/s/default/?id=AA-BB-CC-DD-EE-FF&ap=11:22:33:44:55:66&ssid=Capshaw%20WiFi');
+    const res = await request(app).get('/guest/s/default/?id=AA-BB-CC-DD-EE-FF&ap=11:22:33:44:55:66&ssid=Capshaw_Members');
 
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/html/);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.text).toContain('Whatsoever things are pure, lovely and of good report');
     expect(res.text).toContain('Philippians 4:8');
-    expect(res.text).toContain('Capshaw WiFi');
+    expect(res.text).toContain('Joined: <b>Capshaw_Members</b>');
+    expect(res.text).toContain('name="ssid" value="Capshaw_Members"');
     expect(res.text).toContain('I agree to use this network kindly.');
     // The MAC rides along in the form, normalised.
     expect(res.text).toContain('name="id" value="aa:bb:cc:dd:ee:ff"');
@@ -76,6 +77,14 @@ describe('the welcome page', () => {
     expect(res.status).toBe(200);
     expect(res.text).not.toContain('<script>');
     expect(res.text).toContain('name="id" value=""');
+  });
+
+  test('escapes the network name and falls back when it is not one', async () => {
+    const app = buildApp();
+    const escaped = await request(app).get('/guest?ssid=%3Cb%3Ehi%3C/b%3E');
+    expect(escaped.text).toContain('Joined: <b>&lt;b&gt;hi&lt;/b&gt;</b>');
+    const tooLong = await request(app).get(`/guest?ssid=${'x'.repeat(40)}`);
+    expect(tooLong.text).toContain('Joined: <b>Capshaw_Members</b>');
   });
 });
 
@@ -101,10 +110,11 @@ describe('connecting', () => {
     expect(calls[0].headers['X-API-KEY']).toBe('test-key');
     expect(calls[1].url).toBe('https://console.example/proxy/network/integration/v1/sites/site-1/clients/client-9/actions');
     expect(calls[1].method).toBe('POST');
-    expect(JSON.parse(calls[1].body)).toEqual({ action: 'AUTHORIZE_GUEST_ACCESS' });
+    // 60 days by default, so a regular sees the page about every two months.
+    expect(JSON.parse(calls[1].body)).toEqual({ action: 'AUTHORIZE_GUEST_ACCESS', timeLimitMinutes: 86400 });
   });
 
-  test('sends the time limit when one is set, and finds the site when there is only one', async () => {
+  test('UNIFI_GUEST_MINUTES overrides the time limit, and the site is found when there is only one', async () => {
     const { fetch, calls } = fakeUnifi();
     globalThis.fetch = fetch;
     const app = buildApp({ ...CONFIGURED, UNIFI_SITE_ID: '', UNIFI_GUEST_MINUTES: '480' });

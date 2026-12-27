@@ -2,16 +2,24 @@
 
 [← Back to the README](../README.md) · [All guides](README.md)
 
-The welcome page a guest sees after joining **Capshaw WiFi** at the building,
-served by the portal for UniFi's **External Portal Server** sign-in.
+The welcome page a guest sees after joining **Capshaw_Members** at the
+building, served by the portal for UniFi's **External Portal Server** sign-in.
+
+## The two networks
+
+| Network | Security | Welcome page |
+|---|---|---|
+| `Capshaw_AV` | WPA2/WPA3 with a password | None. Hotspot Mode stays off |
+| `Capshaw_Members` | Open, no password | This page. A device is let on for 60 days, then sees it again |
 
 ## What the guest sees
 
-A phone that joins Capshaw WiFi opens its sign-in sheet on this page: the
-church name, the Philippians 4:8 line ("Whatsoever things are pure, lovely and
-of good report, browse on these things"), a box to agree to use the network
-kindly and a **Connect** button. Connect lets that one device on and the page
-says "You're connected."
+A phone that joins Capshaw_Members opens its sign-in sheet on this page: the
+church name, the network it joined, the Philippians 4:8 line ("Whatsoever
+things are pure, lovely and of good report, browse on these things"), a box to
+agree to use the network kindly and a **Connect** button. Connect lets that one
+device on for 60 days (`UNIFI_GUEST_MINUTES` changes it) and the page says
+"You're connected." After that the same phone sees the page again.
 
 The page is plain HTML with no script, because a sign-in sheet is a cut-down
 browser and the phone is not online yet. It needs no portal account and lives
@@ -31,7 +39,9 @@ as UI's article *External Hotspot API for Authorization Clients* describes:
 1. `GET /v1/sites/{siteId}/clients?filter=macAddress.eq('<mac>')` to find the
    device.
 2. `POST /v1/sites/{siteId}/clients/{clientId}/actions` with
-   `{"action":"AUTHORIZE_GUEST_ACCESS"}`.
+   `{"action":"AUTHORIZE_GUEST_ACCESS","timeLimitMinutes":86400}`, which is 60
+   days. The time limit is sent with each guest, so it wins over the site's
+   own default.
 
 That API runs on the church's console, and the portal runs on the droplet. UI's
 Site Manager API has a relay that forwards a request to a console, so the
@@ -60,16 +70,23 @@ on yet" while `UNIFI_API_BASE` or `UNIFI_API_KEY` is empty.
    UNIFI_API_BASE=https://api.ui.com/v1/connector/consoles/<console id>/proxy/network/integration
    UNIFI_API_KEY=<the Site Manager key>
    UNIFI_SITE_ID=          # optional: found automatically when there is one site
-   UNIFI_GUEST_MINUTES=    # optional: how long a guest stays on; UniFi's default otherwise
+   UNIFI_GUEST_MINUTES=    # optional: how long a guest stays on; 86400 (60 days) when empty
    ```
 
    Check the base before going further: `curl -H "X-API-Key: <key>"
    "$UNIFI_API_BASE/v1/sites"` should list the site. If it does not, try the
    base without `/proxy` in it.
-3. **UniFi.** Make the WiFi network `Capshaw WiFi` a hotspot network, then in
-   **Clients › Hotspot › Landing Page** (or **Client Devices**) choose
+3. **UniFi.** In **Settings › WiFi**:
+   - `Capshaw_AV`: security WPA2/WPA3 with its password, and **Hotspot Mode**
+     (under Advanced › Connectivity Options) off.
+   - `Capshaw_Members`: security **Open**, and **Hotspot Mode** on. UI also
+     suggests OWE for an open guest network; leave it off unless a test phone
+     still gets the welcome page with it on.
+
+   Then in **Clients › Hotspot › Landing Page** (or **Client Devices**) choose
    **External Portal Server** under **Authentication Methods** and enter the
-   droplet's address.
+   droplet's address. Hotspot settings are per site, so only networks with
+   Hotspot Mode on use this page.
 4. **Let guests reach the page first.** In the hotspot's settings, add the
    droplet's IP address (and `capshaw.jblairkiel.com`) to the addresses a guest
    may reach before signing in. Without it the sign-in sheet cannot load the
@@ -88,8 +105,8 @@ on yet" while `UNIFI_API_BASE` or `UNIFI_API_KEY` is empty.
    }
    ```
 
-6. **Test.** On a phone, forget Capshaw WiFi, join again, tick the box and tap
-   Connect.
+6. **Test.** On a phone, forget Capshaw_Members, join again, tick the box and
+   tap Connect. Then join Capshaw_AV: it should ask only for the password.
 
 ## Things to know
 
