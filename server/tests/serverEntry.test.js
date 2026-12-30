@@ -9,7 +9,7 @@ jest.mock('dotenv', () => ({ config: jest.fn() }));
 jest.mock('../app', () => ({ createApp: jest.fn() }));
 jest.mock('../routes/scraper', () => ({ runUpdate: jest.fn(), readData: jest.fn() }));
 jest.mock('../workflows/definitions', () => ({ validateDefinitions: jest.fn(() => []) }));
-jest.mock('../mail/mailer', () => ({ isRedirecting: jest.fn(() => false), config: jest.fn(() => ({})), drainOutbox: jest.fn() }));
+jest.mock('../mail/mailer', () => ({ isRedirecting: jest.fn(() => false), config: jest.fn(() => ({})), drainOutbox: jest.fn(), recoverInterrupted: jest.fn(() => 0) }));
 jest.mock('../mail/records', () => ({ tick: jest.fn() }));
 jest.mock('../mail/worshipReminders', () => ({ tick: jest.fn(() => []) }));
 jest.mock('../mail/communionPrep', () => ({ tick: jest.fn(() => []) }));
@@ -128,6 +128,13 @@ test('the outbox is drained every five minutes, a failed sweep only logged', asy
   expect(errors).toContain('[mail] sweep failed: SMTP refused');
   jest.advanceTimersByTime(10 * MINUTE);
   expect(mailer.drainOutbox).toHaveBeenCalledTimes(3);
+});
+
+test('on start, mail left mid-send is marked failed rather than resent, and that is logged', () => {
+  mailer.recoverInterrupted.mockReturnValueOnce(2);
+  start();
+  expect(mailer.recoverInterrupted).toHaveBeenCalledTimes(1);
+  expect(logged).toContain('[mail] 2 message(s) were mid-send when the server stopped; marked failed, not resent');
 });
 
 test('in test mail mode it says where all mail is going', () => {

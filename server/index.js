@@ -31,6 +31,8 @@ app.listen(PORT, () => {
 
   // Anything queued while the mail server was unreachable goes out here.
   const mailer = require('./mail/mailer');
+  const interrupted = mailer.recoverInterrupted();
+  if (interrupted) console.log(`[mail] ${interrupted} message(s) were mid-send when the server stopped; marked failed, not resent`);
   if (mailer.isRedirecting()) {
     console.log(`[mail] TEST MODE — all mail is redirected to ${mailer.config().redirectTo}`);
   }
