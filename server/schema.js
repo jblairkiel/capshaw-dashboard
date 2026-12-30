@@ -420,7 +420,7 @@ function initSchema(db) {
     subject      TEXT    NOT NULL,
     body         TEXT    NOT NULL DEFAULT '',
     context      TEXT    NOT NULL DEFAULT '',  -- e.g. 'workflow:12'
-    status       TEXT    NOT NULL DEFAULT 'pending',  -- pending | sent | failed
+    status       TEXT    NOT NULL DEFAULT 'pending',  -- pending | sending | sent | failed
     attempts     INTEGER NOT NULL DEFAULT 0,
     error        TEXT    NOT NULL DEFAULT '',
     created_at   TEXT    NOT NULL DEFAULT (datetime('now')),

@@ -310,3 +310,96 @@ describe('attachments', () => {
     expect(path.dirname(mailer.attachmentPath(`../../${good}`))).toBe(path.dirname(mailer.attachmentPath(good)));
   });
 });
+
+// ─── Each message once ────────────────────────────────────────────────────────
+//
+// A scheduled job sends to several people in one loop, one mailer.send() per
+// person, and each send starts a drain. The mail server takes a moment to
+// answer, so those drains overlap. Before rows were claimed, every overlapping
+// drain picked up every row still pending: the first person got one copy per
+// person on the list.
+
+describe('each message goes out once', () => {
+  // Real recipients, so who got what can be told apart.
+  beforeEach(() => { process.env.MAIL_REDIRECT_TO = ''; });
+
+  const slowServer = () => {
+    sendMail.mockImplementation(() => new Promise(resolve => setTimeout(() => resolve({ messageId: 'x' }), 5)));
+  };
+  const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+
+  test('a job sending to four people one at a time mails each of them once', async () => {
+    slowServer();
+    for (const email of ['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com']) {
+      mailer.send({ to: [{ email }], subject: 'Records to fill in', body: 'Body' });
+    }
+    await settle();
+    await mailer.drainOutbox();
+
+    expect(sendMail.mock.calls.map(([m]) => m.to).sort()).toEqual(['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com']);
+    expect(outbox().every(r => r.status === 'sent' && r.attempts === 1)).toBe(true);
+  });
+
+  test('two reports queued back to back send each copy once', async () => {
+    slowServer();
+    const people = [{ email: 'hayden@example.com' }, { email: 'sam@example.com' }];
+    mailer.send({ to: people, subject: 'Weekly Summary', body: 'Body' });
+    mailer.send({ to: people, subject: 'Weekly Analytical Report', body: 'Body' });
+    await settle();
+
+    expect(sendMail).toHaveBeenCalledTimes(4);
+    const sentTo = sendMail.mock.calls.map(([m]) => `${m.to} ${m.subject}`).sort();
+    expect(new Set(sentTo).size).toBe(4);
+  });
+
+  test('a sweep while a send is under way does not send it again', async () => {
+    slowServer();
+    queue({ subject: 'One' });
+    const first = mailer.drainOutbox();
+    const sweep = mailer.drainOutbox();
+    await Promise.all([first, sweep]);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  test('a message somebody else has already claimed is left alone', async () => {
+    const id = queue();
+    // As another process would have done, between our read and our claim.
+    sendMail.mockImplementation(async () => ({ messageId: 'x' }));
+    db.prepare("UPDATE mail_outbox SET status = 'sending' WHERE id = ?").run(id);
+    expect(await mailer.drainOutbox()).toEqual({ sent: 0, failed: 0, skipped: 0 });
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  test('a message queued while a drain is running still goes out in that drain', async () => {
+    slowServer();
+    queue({ subject: 'First' });
+    const running = mailer.drainOutbox();
+    queue({ subject: 'Second' });
+    mailer.drainOutbox();
+    expect(await running).toMatchObject({ sent: 2 });
+    expect(sendMail.mock.calls.map(([m]) => m.subject)).toEqual(['First', 'Second']);
+  });
+
+  test('a failed send goes back to pending to be tried again', async () => {
+    sendMail.mockRejectedValueOnce(new Error('connection refused'));
+    const id = queue();
+    await mailer.drainOutbox();
+    expect(db.prepare('SELECT status, attempts FROM mail_outbox WHERE id = ?').get(id)).toEqual({ status: 'pending', attempts: 1 });
+  });
+});
+
+describe('recoverInterrupted', () => {
+  test('marks a message left mid-send as failed instead of sending it again', async () => {
+    const id = queue({ status: 'sending' });
+    const other = queue();
+    expect(mailer.recoverInterrupted()).toBe(1);
+
+    const row = db.prepare('SELECT * FROM mail_outbox WHERE id = ?').get(id);
+    expect(row.status).toBe('failed');
+    expect(row.error).toMatch(/may or may not have gone out/);
+    expect(db.prepare('SELECT status FROM mail_outbox WHERE id = ?').get(other).status).toBe('pending');
+
+    await mailer.drainOutbox();
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+});

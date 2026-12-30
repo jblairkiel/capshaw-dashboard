@@ -183,9 +183,47 @@ function resetTransport() {
   _transport = null;
 }
 
-// Sends what is waiting. Safe to call often — it takes only pending rows that
-// have not already been tried too many times.
-async function drainOutbox({ limit = 25 } = {}) {
+// Sends what is waiting. Safe to call often, and safe to call while another
+// call is still sending: each row is claimed (status 'sending') before it is
+// handed to the mail server, so a row only ever goes out once.
+//
+// Without the claim, every mailer.send() started its own drain, each drain
+// read every row still 'pending', and a row stayed 'pending' until the mail
+// server answered. A job that sent to four people in one loop therefore mailed
+// the first person four times, the second three times, and so on.
+//
+// Calls that arrive while a drain is running wait for it, and it goes round
+// once more before finishing, so anything queued in the meantime still goes
+// out now rather than at the next sweep.
+let running = null;
+let again = false;
+
+function drainOutbox(options = {}) {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    const total = { sent: 0, failed: 0, skipped: 0 };
+    do {
+      again = false;
+      const r = await drainBatch(options);
+      total.sent += r.sent; total.failed += r.failed; total.skipped += r.skipped;
+      // Nothing configured: going round again would only skip the same rows.
+      if (r.skipped) break;
+    } while (again);
+    return total;
+  })().finally(() => { running = null; again = false; });
+  return running;
+}
+
+// Marks a row as being sent, unless somebody else already has. True when this
+// caller now owns it.
+function claim(id) {
+  return db.prepare("UPDATE mail_outbox SET status = 'sending' WHERE id = ? AND status = 'pending'").run(id).changes === 1;
+}
+
+async function drainBatch({ limit = 25 } = {}) {
   const pending = db.prepare(`
     SELECT * FROM mail_outbox
     WHERE status = 'pending' AND attempts < ?
@@ -206,6 +244,7 @@ async function drainOutbox({ limit = 25 } = {}) {
   let sent = 0, failed = 0;
 
   for (const row of pending) {
+    if (!claim(row.id)) continue;
     try {
       const attachments = attachmentsOf(row).map(a => {
         const file = attachmentPath(a.file);
@@ -236,6 +275,18 @@ async function drainOutbox({ limit = 25 } = {}) {
   return { sent, failed, skipped: 0 };
 }
 
+// Called once when the server starts. A row still 'sending' means the server
+// stopped while the mail server had it, so it may or may not have gone out.
+// It is marked failed, with that said on the Emails page, rather than tried
+// again: a missed email can be resent by hand, a duplicate cannot be unsent.
+function recoverInterrupted() {
+  return db.prepare(`
+    UPDATE mail_outbox SET status = 'failed', attempts = attempts + 1,
+           error = 'The server stopped while this was being sent, so it may or may not have gone out. It was not tried again, so nobody gets it twice.'
+     WHERE status = 'sending'
+  `).run().changes;
+}
+
 // Queue and then try to send, without making the caller wait on the network.
 function send(message) {
   const rows = enqueue(message);
@@ -245,6 +296,6 @@ function send(message) {
 
 module.exports = {
   config, isConfigured, isRedirecting, validAddress, escapeHtml,
-  enqueue, send, drainOutbox, resetTransport, MAX_ATTEMPTS,
+  enqueue, send, drainOutbox, recoverInterrupted, resetTransport, MAX_ATTEMPTS,
   saveAttachment, attachmentPath, attachmentsOf,
 };
